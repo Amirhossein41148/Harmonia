@@ -1,0 +1,11 @@
+# Local database & runtime data (never commit)
+data/
+.harmonia-data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# OS junk
+Thumbs.db
+.DS_Store
