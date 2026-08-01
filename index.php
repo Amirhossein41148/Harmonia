@@ -402,7 +402,8 @@ if ($action === 'stream_file') {
 }
 
 if ($action === 'playlists') {
-    $pls = [];
+    // پلی‌لیست مجازی «لایک‌ها» — id=0، غیرقابل حذف، نامش از سمت کلاینت i18n می‌شود
+    $pls = [['id' => 0, 'name' => '', 'special' => 'likes']];
     $res = $db->query("SELECT id, name FROM playlists ORDER BY name");
     while ($row = $res->fetchArray(SQLITE3_ASSOC)) $pls[] = $row;
     jsonOut($pls);
@@ -435,6 +436,7 @@ if ($action === 'create_playlist') {
 
 if ($action === 'delete_playlist') {
     $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) jsonOut(['error' => 'Protected'], 403); // پلی‌لیست لایک‌ها غیرقابل حذف
     $st = $db->prepare('DELETE FROM playlists WHERE id = :id');
     $st->bindValue(':id', $id, SQLITE3_INTEGER);
     $st->execute();
@@ -443,6 +445,7 @@ if ($action === 'delete_playlist') {
 
 if ($action === 'add_to_playlist') {
     $plId = (int)($_POST['playlist_id'] ?? 0);
+    if ($plId <= 0) jsonOut(['error' => 'Protected'], 403); // پلی‌لیست لایک‌ها مجازی است
     $trackId = (int)($_POST['track_id'] ?? 0);
     $max = (int)$db->querySingle('SELECT COALESCE(MAX(position), 0) FROM playlist_tracks WHERE playlist_id = ' . $plId);
     $st = $db->prepare('INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) VALUES (:p, :t, :pos)');
@@ -901,6 +904,7 @@ const I18N = {
         'library.added':'🔍 {n} آهنگ جدید اضافه شد','library.cleaned':'🧹 {n} آهنگ حذف‌شده پاک شد','library.noname':'بی‌نام','library.unknownArtist':'نامشخص',
         'playlists.select':'-- انتخاب پلی‌لیست --','playlists.new':'➕ جدید','playlists.delete':'🗑 حذف','playlists.namePrompt':'نام پلی‌لیست جدید:',
         'playlists.deleteConfirm':'پلی‌لیست حذف شود؟','playlists.created':'✅ پلی‌لیست ساخته شد','playlists.deleted':'🗑 حذف شد','playlists.none':'هیچ پلی‌لیستی وجود ندارد',
+        'playlists.likes':'❤️ موردعلاقه‌ها','playlists.likesHint':'آهنگ‌هایی که لایک می‌کنی اینجا جمع می‌شوند','playlists.noLikes':'هنوز آهنگی لایک نکرده‌ای ❤️','playlists.likesProtected':'⚠️ پلی‌لیست موردعلاقه‌ها قابل حذف نیست',
         'playlists.addAll':'📋 افزودن به همه','playlists.dup':'این نام قبلاً وجود دارد','playlists.invalid':'نام نامعتبر','playlists.removedFile':'⚠️ فایل حذف شده است',
         'explorer.playAll':'▶️ پخش همه','explorer.scanToLib':'🔄 اسکن به کتابخانه','explorer.playAllEnd':'⏹ پخش اکسپلورر تمام شد','explorer.myComputer':'🖥️ My Computer',
         'explorer.currentPath':'مسیر فعلی','explorer.back':'بازگشت',
@@ -915,6 +919,7 @@ const I18N = {
         'library.added':'🔍 {n} new track(s) added','library.cleaned':'🧹 Removed {n} missing track(s)','library.noname':'Untitled','library.unknownArtist':'Unknown',
         'playlists.select':'-- Select playlist --','playlists.new':'➕ New','playlists.delete':'🗑 Delete','playlists.namePrompt':'New playlist name:',
         'playlists.deleteConfirm':'Delete this playlist?','playlists.created':'✅ Playlist created','playlists.deleted':'🗑 Deleted','playlists.none':'No playlists yet',
+        'playlists.likes':'❤️ Favorites','playlists.likesHint':'Songs you like are collected here','playlists.noLikes':'No liked songs yet ❤️','playlists.likesProtected':'⚠️ Favorites playlist cannot be deleted',
         'playlists.addAll':'📋 Add to all','playlists.dup':'This name already exists','playlists.invalid':'Invalid name','playlists.removedFile':'⚠️ File removed',
         'explorer.playAll':'▶️ Play all','explorer.scanToLib':'🔄 Scan to library','explorer.playAllEnd':'⏹ Explorer playback finished','explorer.myComputer':'🖥️ My Computer',
         'explorer.currentPath':'Current path','explorer.back':'Back',
@@ -943,6 +948,7 @@ function applyLang() {
     renderExplorerFiles();
     updatePlayerLike();
     updateRepeatButton();
+    reloadPlaylistSelect();
 }
 document.getElementById('langSwitch').addEventListener('click', () => {
     const next = currentLang === 'fa' ? 'en' : 'fa';
@@ -1460,13 +1466,18 @@ document.getElementById('newPlaylistBtn').addEventListener('click',async()=>{
 });
 document.getElementById('deletePlaylistBtn').addEventListener('click',async()=>{
     const id=document.getElementById('playlistSelect').value; if(!id) return;
+    const isSpecial=document.getElementById('playlistSelect').selectedOptions[0]?.dataset.special==='likes';
+    if(isSpecial){ showToast(t('playlists.likesProtected')); return; }
     if(confirm(t('playlists.deleteConfirm'))){ await deletePlaylist(id); await reloadPlaylistSelect(); showToast(t('playlists.deleted')); }
 });
 document.getElementById('playlistSelect').addEventListener('change',async function(){
     const id=this.value; if(!id) return;
+    const list=document.getElementById('playlistTrackList');
+    const isSpecial=this.selectedOptions[0]?.dataset.special==='likes';
+    document.getElementById('deletePlaylistBtn').disabled=isSpecial;
+    if(isSpecial){ await renderLikedPlaylist(list); return; }
     const res=await fetch('?action=playlist_tracks&id='+id);
     const tracks=await res.json();
-    const list=document.getElementById('playlistTrackList');
     list.innerHTML='';
     tracks.forEach(t=>{
         const div=document.createElement('div'); div.className='track-item';
@@ -1499,8 +1510,46 @@ async function reloadPlaylistSelect(){
     sel.innerHTML='<option value="">'+t('playlists.select')+'</option>';
     pls.forEach(p=>{
         const opt=document.createElement('option');
-        opt.value=p.id; opt.textContent=p.name;
+        opt.value=p.id;
+        if(p.special==='likes'){
+            opt.dataset.special='likes';
+            opt.textContent=t('playlists.likes');
+        } else {
+            opt.textContent=p.name;
+        }
         sel.appendChild(opt);
+    });
+}
+
+/* پخش آهنگ‌های لایک‌شده (پلی‌لیست مجازی id=0) */
+function playLikedQueue(startPath){
+    const paths=[...likedPaths];
+    if(!paths.length){ showToast(t('playlists.noLikes')); return; }
+    const files=paths.map(p=>({path:p, name:p.split('/').pop()||p}));
+    playExplorerQueue(files, startPath||paths[0]);
+}
+
+/* رندر لیست آهنگ‌های لایک‌شده داخل پلی‌لیست مجازی */
+async function renderLikedPlaylist(list){
+    list.innerHTML='';
+    if(!likedPaths.length){ list.innerHTML='<div class="empty-hint">'+t('playlists.noLikes')+'</div>'; return; }
+    likedPaths.forEach(path=>{
+        const t2=allTracks.find(tr=>tr.path===path)||{id:-1,path,title:path.split('/').pop()||path,artist:''};
+        const div=document.createElement('div'); div.className='track-item';
+        div.innerHTML=`
+            <div class="track-info-text"><span class="song-title">🎵 ${esc(t2.title)}</span><span class="song-artist">${esc(t2.artist||'')}</span></div>
+            <div class="track-btns"><button class="like like-active" data-id="${t2.id}" title="${t('playlists.likes')}">❤️</button></div>`;
+        div.querySelector('.like').addEventListener('click',async e=>{
+            e.stopPropagation();
+            const d=await toggleLikePath(path);
+            if(!d.liked){ div.classList.add('fading-out'); div.addEventListener('animationend',()=>div.remove()); }
+            renderLibrary();
+            renderExplorerFiles();
+            updatePlayerLike();
+            if(!likedPaths.length) list.innerHTML='<div class="empty-hint">'+t('playlists.noLikes')+'</div>';
+        });
+        div.addEventListener('click',()=>playLikedQueue(path));
+        list.appendChild(div);
     });
 }
 
