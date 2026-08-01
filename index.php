@@ -1,8 +1,12 @@
 <?php
-// ====================== Harmonia Music Player v2.4.0 ======================
-// New in v2.4.0:
-//  - i18n: فارسی / English toggle (settings)
-//  - Like button on the player page (current track)
+// ====================== Harmonia Music Player v2.5.0 ======================
+// New in v2.5.0:
+//  - Album art (embedded APIC/PIC) on player + blurred background
+//  - Instant library search
+//  - Play queue panel (view/jump/remove/clear)
+//  - Sleep timer (15/30/60 min)
+//  - Media Session API + keyboard shortcuts
+//  - Fixed floating ripple on like/equalizer-close buttons, toast stacking
 //  - Unified play-queue engine (fixes repeat/next/prev in ALL modes)
 //  - Explorer: like buttons, breadcrumb, back button, yellow highlight of current path
 //  - Prettier transport controls (shuffle/prev/repeat/next)
@@ -182,6 +186,100 @@ function readBasicTags($filePath) {
 
     foreach ($found as $k => $v) if ($v !== null) $fallback[$k] = $v;
     return $fallback;
+}
+
+/**
+ * Extract embedded album art (APIC / PIC frame) from an ID3v2 tag.
+ * Returns ['mime' => ..., 'data' => ...] or null when absent/unparsable.
+ */
+function extractAlbumArt($filePath) {
+    if (!is_file($filePath)) return null;
+    $fp = @fopen($filePath, 'rb');
+    if (!$fp) return null;
+    $header = fread($fp, 10);
+    if (strlen($header) !== 10 || substr($header, 0, 3) !== 'ID3') { fclose($fp); return null; }
+
+    $verMajor = ord($header[3]);
+    $flags    = ord($header[5]);
+    $tagSize  = 0;
+    for ($i = 6; $i < 10; $i++) $tagSize = ($tagSize << 7) | (ord($header[$i]) & 0x7F);
+
+    $tagData = ($tagSize > 0) ? fread($fp, min($tagSize, 512 * 1024)) : '';
+    fclose($fp);
+    $tagLen = strlen($tagData);
+    $offset = 0;
+
+    if ($flags & 0x40) { // skip extended header
+        if ($offset + 4 > $tagLen) return null;
+        if ($verMajor === 4) {
+            $eh = 0; for ($i = 0; $i < 4; $i++) $eh = ($eh << 7) | (ord($tagData[$offset + $i]) & 0x7F);
+        } else {
+            $eh = (ord($tagData[$offset]) << 24) | (ord($tagData[$offset + 1]) << 16)
+                | (ord($tagData[$offset + 2]) << 8) | ord($tagData[$offset + 3]);
+        }
+        $offset += $eh;
+    }
+
+    $isV22   = ($verMajor === 2);
+    $idLen   = $isV22 ? 3 : 4;
+    $hdrLen  = $isV22 ? 6 : 10;
+    $wanted  = $isV22 ? 'PIC' : 'APIC';
+
+    while ($offset + $hdrLen <= $tagLen) {
+        $frameId = substr($tagData, $offset, $idLen);
+        if ($frameId === '' || ord($frameId[0]) === 0) break;
+
+        if ($isV22) {
+            $fSize = (ord($tagData[$offset + 3]) << 16) | (ord($tagData[$offset + 4]) << 8) | ord($tagData[$offset + 5]);
+            $fmtFlags = 0;
+        } else {
+            if ($verMajor >= 4) {
+                $fSize = 0;
+                for ($i = 0; $i < 4; $i++) $fSize = ($fSize << 7) | (ord($tagData[$offset + 4 + $i]) & 0x7F);
+                $fmtFlags = ord($tagData[$offset + 9]);
+            } else {
+                $fSize = (ord($tagData[$offset + 4]) << 24) | (ord($tagData[$offset + 5]) << 16)
+                       | (ord($tagData[$offset + 6]) << 8) | ord($tagData[$offset + 7]);
+                $fmtFlags = 0;
+            }
+        }
+        $dataStart = $offset + $hdrLen;
+        if ($fSize <= 0 || $dataStart + $fSize > $tagLen) break;
+        $frameData = substr($tagData, $dataStart, $fSize);
+        if (!$isV22 && ($fmtFlags & 0x01) && strlen($frameData) >= 4) $frameData = substr($frameData, 4);
+
+        if ($frameId === $wanted) {
+            $enc = isset($frameData[0]) ? ord($frameData[0]) : 0;
+            $pos = 1;
+            $mime = 'image/jpeg';
+            if ($isV22) {
+                // PIC: encoding(1) + format(3) + picType(1) + description(null) + data
+                if (strlen($frameData) < 6) break;
+                $fmt = substr($frameData, 1, 3);
+                if (strtoupper($fmt) === 'PNG') $mime = 'image/png';
+                $pos = 5;
+            } else {
+                $mimeEnd = strpos($frameData, "\x00", $pos);
+                if ($mimeEnd === false) break;
+                $mime = substr($frameData, $pos, $mimeEnd - $pos);
+                if ($mime === '') $mime = 'image/jpeg';
+                $pos = $mimeEnd + 2; // skip null + picture type byte
+            }
+            if ($pos >= strlen($frameData)) break;
+            // skip description terminator (1 byte for latin1/utf8, 2 bytes for utf16)
+            $term = "\x00";
+            if ($enc === 1 || $enc === 2) $term = "\x00\x00";
+            $descEnd = strpos($frameData, $term, $pos);
+            if ($descEnd === false) break;
+            $pos = $descEnd + strlen($term);
+            if ($pos >= strlen($frameData)) break;
+            $imgData = substr($frameData, $pos);
+            if ($imgData === '') break;
+            return ['mime' => $mime, 'data' => $imgData];
+        }
+        $offset += $hdrLen + $fSize;
+    }
+    return null;
 }
 
 /** Stream a file with HTTP Range support (206 Partial Content). */
@@ -401,6 +499,28 @@ if ($action === 'stream_file') {
     streamFile($file, $mimes[$ext] ?? 'application/octet-stream');
 }
 
+if ($action === 'cover') {
+    $id   = (int)($_GET['id'] ?? 0);
+    $path = (string)($_GET['path'] ?? '');
+    $file = null;
+    if ($id > 0) {
+        $st = $db->prepare('SELECT path FROM tracks WHERE id = :id');
+        $st->bindValue(':id', $id, SQLITE3_INTEGER);
+        $row = $st->execute()->fetchArray(SQLITE3_ASSOC);
+        if ($row) $file = $row['path'];
+    } elseif ($path !== '') {
+        $file = $path;
+    }
+    if (!$file || !is_file($file) || !isAudioFile($file)) jsonOut(['error' => 'Forbidden'], 403);
+    $art = extractAlbumArt($file);
+    if (!$art) { http_response_code(404); header('Content-Type: application/json'); echo '{"error":"No art"}'; exit; }
+    header('Content-Type: ' . $art['mime']);
+    header('Content-Length: ' . strlen($art['data']));
+    header('Cache-Control: public, max-age=86400');
+    echo $art['data'];
+    exit;
+}
+
 if ($action === 'playlists') {
     // پلی‌لیست مجازی «لایک‌ها» — id=0، غیرقابل حذف، نامش از سمت کلاینت i18n می‌شود
     $pls = [['id' => 0, 'name' => '', 'special' => 'likes']];
@@ -524,7 +644,7 @@ if ($action === 'toggle_like_path') {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>🎧 Harmonia v2.4.0</title>
+    <title>🎧 Harmonia v2.5.0</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         :root {
@@ -615,6 +735,7 @@ if ($action === 'toggle_like_path') {
             width: 58px; height: 58px; border-radius: 50%;
             display: flex; align-items: center; justify-content: center;
             transition: all 0.25s; margin-top: 6px;
+            position: relative; overflow: hidden;
         }
         .player-like-btn.liked { color: var(--accent); border-color: var(--accent); text-shadow: 0 0 18px var(--accent); box-shadow: 0 0 22px rgba(255,77,109,0.45); animation: likePop 0.35s ease; }
         @keyframes likePop { 0% { transform: scale(1); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
@@ -758,7 +879,7 @@ if ($action === 'toggle_like_path') {
         .modal-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); display: none; justify-content: center; align-items: center; z-index:2000; }
         .modal-overlay.open { display: flex; }
         .modal-content { background: #1b1b30; border-radius: 24px; padding: 25px; width: 90%; max-width: 600px; }
-        .modal-close { float: left; background: none; border: none; color: white; font-size: 1.8rem; cursor: pointer; }
+        .modal-close { float: left; background: none; border: none; color: white; font-size: 1.8rem; cursor: pointer; position: relative; overflow: hidden; }
         .eq-bands { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
         .eq-band { text-align: center; }
         .eq-band input { writing-mode: vertical-lr; direction: rtl; width: 32px; height: 100px; accent-color: var(--accent2); }
@@ -788,9 +909,35 @@ if ($action === 'toggle_like_path') {
         html[dir="rtl"] .lang-switch .lang-label.en { left: 8px; }
         html[dir="ltr"] .lang-switch .lang-label.fa { right: 8px; }
         .settings-row { margin-bottom: 20px; }
+        #coverBg {
+            position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background-size: cover; background-position: center;
+            filter: blur(70px) brightness(0.4); transform: scale(1.25);
+            transition: background-image 0.5s ease; opacity: 0.9;
+        }
+        .cover-wrap {
+            position: relative; width: 230px; height: 230px; border-radius: 24px;
+            overflow: hidden; flex-shrink: 0;
+            background: linear-gradient(145deg, #2a2a40, #1b1b30);
+            box-shadow: 0 12px 44px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.08);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .cover-wrap img { width: 100%; height: 100%; object-fit: cover; }
+        .cover-wrap .cover-fallback { font-size: 4.5rem; opacity: 0.3; }
+        .search-box {
+            background: rgba(255,255,255,0.1); border: 1.5px solid rgba(255,255,255,0.12);
+            color: white; padding: 12px 16px; border-radius: 30px;
+            font-family: inherit; outline: none; transition: border-color 0.25s, box-shadow 0.25s;
+        }
+        .search-box:focus { border-color: var(--accent2); box-shadow: 0 0 14px rgba(0,212,255,0.25); }
+        .search-box::placeholder { color: rgba(255,255,255,0.4); }
+        #queueList .track-item.cur { border-color: var(--accent2); box-shadow: 0 0 12px rgba(0,212,255,0.25); }
+        .queue-item-remove { background: none; border: none; color: #ff4d6d; cursor: pointer; font-size: 1.1rem; padding: 4px 8px; border-radius: 8px; }
+        .queue-item-remove:hover { background: rgba(255,77,109,0.2); }
     </style>
 </head>
 <body>
+<div id="coverBg"></div>
 <canvas id="particleCanvas"></canvas>
 <div class="cursor-glow" id="cursorGlow"></div>
 
@@ -805,6 +952,10 @@ if ($action === 'toggle_like_path') {
 
     <div id="page-player" class="page active">
         <div class="player-grid">
+            <div class="cover-wrap" id="coverWrap">
+                <span class="cover-fallback" id="coverFallback">🎵</span>
+                <img id="coverArt" alt="" style="display:none">
+            </div>
             <div class="play-btn-circle" id="playPauseBtn">▶</div>
             <div id="nowPlaying" class="now-playing">
                 <div class="track-title" id="npTitle">🎵 <span data-i18n="player.noTrack">آهنگی انتخاب نشده</span></div>
@@ -822,6 +973,7 @@ if ($action === 'toggle_like_path') {
             <button id="prevBtn" title="Previous">⏮</button>
             <button id="repeatBtn" title="Repeat"><span id="repeatIcon">🔁</span></button>
             <button id="nextBtn" title="Next">⏭</button>
+            <button id="queueBtn" title="Queue">📜</button>
         </div>
     </div>
 
@@ -831,6 +983,7 @@ if ($action === 'toggle_like_path') {
             <button class="btn accent" id="scanBtn" data-i18n="library.scan">🔍 اسکن</button>
             <button class="btn danger" id="cleanupBtn" data-i18n="library.cleanup">🧹 پاکسازی</button>
         </div>
+        <input type="text" id="searchInput" class="search-box" data-i18n-ph="library.searchPh" placeholder="جستجو در آهنگ‌ها..." style="width:100%; margin-bottom:12px;">
         <div class="track-list" id="libraryList"></div>
     </div>
 
@@ -874,6 +1027,15 @@ if ($action === 'toggle_like_path') {
             <label style="display:flex; justify-content:space-between;">🐢 <span data-i18n="settings.tempo">سرعت</span> <span id="tempoVal">1.0x</span></label>
             <input type="range" id="tempoSlider" min="0.5" max="2.0" step="0.01" value="1.0" style="width:100%;">
         </div>
+        <div class="settings-row">
+            <label style="display:flex; justify-content:space-between; margin-bottom:8px;">😴 <span data-i18n="settings.sleep">تایمر خواب</span></label>
+            <select id="sleepSelect" style="width:100%; font-family:inherit;">
+                <option value="0" data-i18n="settings.sleepOff">خاموش</option>
+                <option value="15">15</option>
+                <option value="30">30</option>
+                <option value="60">60</option>
+            </select>
+        </div>
         <button class="btn" id="openEQModal" data-i18n="settings.equalizer">🎚 اکولایزر</button>
     </div>
 </div>
@@ -894,6 +1056,17 @@ if ($action === 'toggle_like_path') {
     </div>
 </div>
 
+<div class="modal-overlay" id="queueModal">
+    <div class="modal-content" style="max-width:420px;">
+        <button class="modal-close" id="closeQueueModal">✖</button>
+        <h3 style="color:var(--accent2); text-align:center; font-family: 'Lalezar','Vazirmatn','Segoe UI',sans-serif;" data-i18n="queue.title">📜 صف پخش</h3>
+        <div class="track-list" id="queueList" style="max-height:320px; overflow-y:auto;"></div>
+        <div style="text-align:center; margin-top:12px;">
+            <button class="btn danger" id="clearQueueBtn" data-i18n="queue.clear">🗑 پاک کردن صف</button>
+        </div>
+    </div>
+</div>
+
 <script>
 /* ===================== i18n ===================== */
 const I18N = {
@@ -909,6 +1082,9 @@ const I18N = {
         'explorer.playAll':'▶️ پخش همه','explorer.scanToLib':'🔄 اسکن به کتابخانه','explorer.playAllEnd':'⏹ پخش اکسپلورر تمام شد','explorer.myComputer':'🖥️ My Computer',
         'explorer.currentPath':'مسیر فعلی','explorer.back':'بازگشت',
         'settings.language':'زبان','settings.tempo':'سرعت','settings.equalizer':'🎚 اکولایزر','lang.fa':'فارسی','lang.en':'English',
+        'settings.sleep':'تایمر خواب','settings.sleepOff':'خاموش','settings.sleepSet':'⏰ پخش بعد از {m} دقیقه متوقف می‌شود','settings.sleepEnd':'⏰ تایمر خواب — پخش متوقف شد',
+        'queue.title':'📜 صف پخش','queue.empty':'صف خالی است','queue.clear':'🗑 پاک کردن صف','queue.cleared':'صف پاک شد',
+        'library.searchPh':'جستجو در آهنگ‌ها...','library.noMatch':'آهنگی پیدا نشد 🔍',
         'eq.title':'🎚 اکولایزر ۱۰ بانده','eq.flat':'تخت','eq.chill':'چیل','eq.phonk':'فانک','eq.custom':'سفارشی',
         'toast.liked':'❤ لایک شد','toast.unliked':'💔 لایک برداشته شد'
     },
@@ -924,6 +1100,9 @@ const I18N = {
         'explorer.playAll':'▶️ Play all','explorer.scanToLib':'🔄 Scan to library','explorer.playAllEnd':'⏹ Explorer playback finished','explorer.myComputer':'🖥️ My Computer',
         'explorer.currentPath':'Current path','explorer.back':'Back',
         'settings.language':'Language','settings.tempo':'Speed','settings.equalizer':'🎚 Equalizer','lang.fa':'فارسی','lang.en':'English',
+        'settings.sleep':'Sleep timer','settings.sleepOff':'Off','settings.sleepSet':'⏰ Playback stops in {m} min','settings.sleepEnd':'⏰ Sleep timer — playback stopped',
+        'queue.title':'📜 Play Queue','queue.empty':'Queue is empty','queue.clear':'🗑 Clear queue','queue.cleared':'Queue cleared',
+        'library.searchPh':'Search tracks...','library.noMatch':'No tracks found 🔍',
         'eq.title':'🎚 10-Band Equalizer','eq.flat':'Flat','eq.chill':'Chill','eq.phonk':'Phonk','eq.custom':'Custom',
         'toast.liked':'❤ Liked','toast.unliked':'💔 Unliked'
     }
@@ -961,6 +1140,7 @@ document.getElementById('langSwitch').addEventListener('click', () => {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fmt(s){ if(!isFinite(s)||s<0)s=0; const m=Math.floor(s/60),sec=Math.floor(s%60); return `${m}:${sec.toString().padStart(2,'0')}`; }
 function showToast(msg) {
+    const old=document.querySelector('.toast'); if(old) old.remove(); // جلوگیری از انباشت توست
     const toast=document.createElement('div'); toast.className='toast'; toast.textContent=msg;
     document.body.appendChild(toast); setTimeout(()=>toast.remove(),2800);
 }
@@ -994,13 +1174,22 @@ document.addEventListener('mousemove',e=>{cursorGlow.style.left=e.clientX+'px'; 
 
 // Ripple
 function createRipple(event, elem) {
+    // حباب سرگردان: اگر دکمه position:static باشد، ripple مطلق به جای دکمه
+    // به نزدیک‌ترین اجداد positioned (یا گوشه صفحه) می‌چسبد — این را تضمین می‌کنیم.
+    const cs = window.getComputedStyle(elem);
+    if (cs.position === 'static') elem.style.position = 'relative';
+    if (cs.overflow === 'visible') elem.style.overflow = 'hidden';
     const ripple=document.createElement('span'); ripple.className='ripple';
     const rect=elem.getBoundingClientRect(), size=Math.max(rect.width,rect.height);
     ripple.style.width=ripple.style.height=size+'px';
     ripple.style.left=(event.clientX-rect.left-size/2)+'px'; ripple.style.top=(event.clientY-rect.top-size/2)+'px';
     elem.appendChild(ripple); ripple.addEventListener('animationend',()=>ripple.remove());
 }
-document.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',function(e){createRipple(e,this);}));
+document.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',function(e){
+    // دکمه‌هایی که انیمیشن مخصوص خودشان را دارند (لایک پاپ، دکمه پخش) ripple نمی‌خواهند
+    if(this.classList.contains('player-like-btn')||this.classList.contains('play-btn-circle')) return;
+    createRipple(e,this);
+}));
 
 /* ===================== Play Queue Engine (unified) =====================
    One engine for library / playlist / direct-explorer playback.
@@ -1080,7 +1269,129 @@ function setNowPlaying(title, artist, isDirect) {
     currentTrackId = isDirect ? -1 : (queueEngine.current() ?? -1);
     currentDirectPath = isDirect ? (queueEngine.current() ?? null) : null;
     updatePlayerLike();
+    updateCover();
+    updateMediaSession(title, artist);
 }
+
+/* --- Album art (v2.5.0) --- */
+let coverLoadedFor = '';
+function updateCover() {
+    const img = document.getElementById('coverArt');
+    const fb  = document.getElementById('coverFallback');
+    const bg  = document.getElementById('coverBg');
+    let url = '';
+    if (currentTrackId >= 0) url = '?action=cover&id=' + currentTrackId;
+    else if (currentDirectPath) url = '?action=cover&path=' + encodeURIComponent(currentDirectPath);
+    if (!url || url === coverLoadedFor) return;
+    coverLoadedFor = url;
+    img.onload = () => {
+        img.style.display = 'block'; fb.style.display = 'none';
+        bg.style.backgroundImage = 'url("' + url + '")';
+    };
+    img.onerror = () => {
+        img.style.display = 'none'; fb.style.display = '';
+        bg.style.backgroundImage = '';
+    };
+    img.src = url;
+}
+
+/* --- Media Session (lock-screen / media keys) --- */
+function updateMediaSession(title, artist) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: title || '',
+            artist: artist || '',
+            album: '',
+            artwork: []
+        });
+    } catch (e) { /* older browsers */ }
+    try {
+        const set = (action, handler) => {
+            try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {}
+        };
+        set('play', () => audio.play());
+        set('pause', () => audio.pause());
+        set('previoustrack', () => goBackQueue());
+        set('nexttrack', () => advanceQueue());
+        set('seekto', (d) => { if (d.seekTime != null) audio.currentTime = d.seekTime; });
+    } catch (e) {}
+}
+
+/* --- Sleep timer (v2.5.0) --- */
+let sleepTimerId = null;
+function setSleepTimer(minutes) {
+    if (sleepTimerId) { clearTimeout(sleepTimerId); sleepTimerId = null; }
+    if (!minutes || minutes <= 0) return;
+    sleepTimerId = setTimeout(() => {
+        audio.pause();
+        document.getElementById('playPauseBtn').textContent = '▶';
+        document.getElementById('playPauseBtn').classList.remove('playing');
+        showToast(t('settings.sleepEnd'));
+        sleepTimerId = null;
+    }, minutes * 60 * 1000);
+}
+
+/* --- Keyboard shortcuts (v2.5.0) --- */
+document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('playPauseBtn').click(); }
+    else if (e.key === 'ArrowRight') { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5); }
+    else if (e.key === 'ArrowLeft')  { audio.currentTime = Math.max(0, audio.currentTime - 5); }
+    else if (e.key === 'n' || e.key === 'N') { advanceQueue(); }
+    else if (e.key === 'p' || e.key === 'P') { goBackQueue(); }
+});
+
+/* --- Queue panel (v2.5.0) --- */
+function renderQueuePanel() {
+    const list = document.getElementById('queueList');
+    if (!queueEngine.ids.length) { list.innerHTML = '<div class="empty-hint">' + t('queue.empty') + '</div>'; return; }
+    list.innerHTML = '';
+    queueEngine.ids.forEach((id, i) => {
+        const isCur = i === queueEngine.index;
+        const isDirect = queueEngine.source === 'direct';
+        const div = document.createElement('div');
+        div.className = 'track-item' + (isCur ? ' cur' : '');
+        let label = '';
+        if (isDirect) {
+            const name = String(id).split('/').pop() || id;
+            label = esc(name);
+        } else {
+            const tr = allTracks.find(x => x.id == id);
+            label = tr ? esc(tr.title) + (tr.artist ? ' — ' + esc(tr.artist) : '') : esc('#' + id);
+        }
+        div.innerHTML = `<div class="track-info-text"><span class="song-title">${isCur ? '▶ ' : ''}${label}</span></div>
+            <div class="track-btns"><button class="queue-item-remove" data-i="${i}">✕</button></div>`;
+        div.querySelector('.queue-item-remove').addEventListener('click', (e) => {
+            e.stopPropagation();
+            queueEngine.ids.splice(i, 1);
+            if (i < queueEngine.index) queueEngine.index--;
+            else if (i === queueEngine.index) queueEngine.index = Math.max(0, queueEngine.index - 1);
+            renderQueuePanel();
+        });
+        div.addEventListener('click', () => {
+            if (isDirect) {
+                const name = String(id).split('/').pop() || id;
+                queueEngine.index = i;
+                playItem({ mode: 'path', path: id, name });
+            } else {
+                queueEngine.index = i;
+                playTrackById(id);
+            }
+            renderQueuePanel();
+        });
+        list.appendChild(div);
+    });
+}
+document.getElementById('queueBtn').addEventListener('click', () => { renderQueuePanel(); document.getElementById('queueModal').classList.add('open'); });
+document.getElementById('closeQueueModal').addEventListener('click', () => document.getElementById('queueModal').classList.remove('open'));
+document.getElementById('queueModal').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('open'); });
+document.getElementById('clearQueueBtn').addEventListener('click', () => {
+    queueEngine.ids = []; queueEngine.index = -1;
+    stopPlayback();
+    renderQueuePanel();
+    showToast(t('queue.cleared'));
+});
 
 function updatePlayerLike() {
     const btn = document.getElementById('playerLikeBtn');
@@ -1186,6 +1497,13 @@ document.getElementById('tempoSlider').addEventListener('input', function(){
     document.getElementById('tempoVal').textContent = parseFloat(this.value).toFixed(2) + 'x';
 });
 
+/* ===================== Sleep timer (v2.5.0) ===================== */
+document.getElementById('sleepSelect').addEventListener('change', function(){
+    const m = parseInt(this.value) || 0;
+    setSleepTimer(m);
+    if (m > 0) showToast(t('settings.sleepSet', {m}));
+});
+
 /* ===================== Seekbar ===================== */
 let isSeeking=false;
 const seekbar=document.getElementById('progressBar');
@@ -1282,7 +1600,14 @@ async function renderLibrary(){
     const list=document.getElementById('libraryList');
     const scrollTop=list.scrollTop;
     list.innerHTML='';
+    const q=(document.getElementById('searchInput').value||'').trim().toLowerCase();
+    let shown=0;
     allTracks.forEach(t=>{
+        if(q){
+            const hay=(t.title||'')+' '+(t.artist||'')+' '+(t.path||'');
+            if(!hay.toLowerCase().includes(q)) return;
+        }
+        shown++;
         const div=document.createElement('div');
         div.className=`track-item${t.id===currentTrackId?' active':''}`;
         div.innerHTML=`
@@ -1306,8 +1631,10 @@ async function renderLibrary(){
         div.addEventListener('click',()=>{ playLibraryQueue(t.id); });
         list.appendChild(div);
     });
+    if(q && shown===0) list.innerHTML='<div class="empty-hint">'+t('library.noMatch')+'</div>';
     list.scrollTop=scrollTop;
 }
+document.getElementById('searchInput').addEventListener('input',()=>renderLibrary());
 
 function showAddToPlaylistPopup(x,y,trackId){
     const popup=document.getElementById('playlistPopup');
