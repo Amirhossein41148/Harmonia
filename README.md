@@ -1,12 +1,13 @@
 # 🎧 Harmonia — Web Music Player
 
-> **v2.5.0** — A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
+> **v3.0** — A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
 > No JavaScript frameworks. No build tools. No database setup. Just PHP.
+> Runs on **Windows, Linux, macOS, and Android** (Termux / PWA).
 
 ![PHP](https://img.shields.io/badge/PHP-8.0%2B-777BB4?logo=php&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey)
 ![Size](https://img.shields.io/badge/single--file-100%25-blue)
 
 ---
@@ -26,9 +27,30 @@
 - ⏭️ **HTTP Range streaming** — seeking is instant even on huge files (206 Partial Content)
 - 😴 **Sleep timer** — stop playback automatically after 15 / 30 / 60 minutes
 - 📱 **Media Session** — lock-screen controls & keyboard media keys on supported devices
-- 🖥️ **Keyboard shortcuts** — Space (play/pause), ←/→ (seek), N (next), P (prev)
+- ⌨️ **Keyboard shortcuts** — Space (play/pause), ←/→ (seek), N (next), P (prev)
 - 🎛️ **Playback speed** — 0.5× – 2.0×
+- 📲 **PWA / installable** — add to home screen on your phone, full-screen app, offline shell
 - 🔒 **Security hardened** — prepared statements, XSS escaping, file-path whitelist, database stored outside the webroot, dev-server router guard
+
+### New in v3.0
+
+- 📲 **Progressive Web App** — installable on Android/iOS home screen (`manifest.json` + `sw.js`), custom icons, offline-capable shell
+- 📱 **Android support** — one-command setup on Termux (`setup-termux.sh`), no root needed
+- 🚀 **One-click launchers** — `start.bat` (Windows), `start.sh` (Linux/macOS), `setup-termux.sh` (Android)
+- 🔀 **Fixed RTL transport buttons** — Previous/Next mirror correctly in Farsi mode
+- 🧹 Fixed various small bugs
+
+---
+
+## 🚀 Quick start (3 ways)
+
+| Platform | Command | Notes |
+|---|---|---|
+| 🪟 Windows | `start.bat` (double-click) | Auto-detects PHP in PATH; CRLF-safe |
+| 🐧 Linux / 🍎 macOS | `bash start.sh` | Detects LAN IP automatically |
+| 📱 Android (Termux) | `bash setup-termux.sh` | Installs PHP automatically |
+
+> 💡 PHP 8.0+ required. See the full 0-to-100 guide below.
 
 ---
 
@@ -37,7 +59,7 @@
 ### 0) What you need
 
 Only **PHP** — that's it. No database server, no Composer, no Node.js, no web server required
-(you can use PHP's built-in server, or Apache/nginx if you prefer).
+(you can use PHP's built-in server, or Apache/nginx if you prefer — see **README_Server.md**).
 
 ### 1) Install PHP
 
@@ -46,7 +68,7 @@ Only **PHP** — that's it. No database server, no Composer, no Node.js, no web 
 **Option A — XAMPP (easiest):**
 1. Download from <https://www.apachefriends.org> (PHP is bundled)
 2. Run the installer, accept defaults
-3. PHP will be at `C:\xampp\php\php.exe`
+3. PHP will be at `C:\xampp\php\php.exe` (auto-detected by `start.bat`)
 
 **Option B — Official installer:**
 1. Download PHP (Windows x64) from <https://windows.php.net/download/>
@@ -61,12 +83,17 @@ sudo apt install php-cli php-sqlite3 php-mbstring php-fileinfo -y
 php -v   # verify
 ```
 
-For **RHEL / Fedora / CentOS**:
+**RHEL / Fedora / CentOS:**
 ```bash
 sudo dnf install php-cli php-sqlite php-mbstring php-fileinfo -y
 ```
 
-> ℹ️ **PHP 8.0+ required** (8.1–8.4 recommended). Check your version with `php -v`.
+**Arch:**
+```bash
+sudo pacman -S php php-sqlite
+```
+
+> ℹ️ **PHP 8.0+ required** (8.1–8.4 recommended). Check with `php -v`.
 
 #### 🍎 macOS
 
@@ -75,6 +102,15 @@ brew install php
 php -v   # verify
 ```
 
+#### 📱 Android (Termux)
+
+1. Install **Termux** from F-Droid: <https://f-droid.org/packages/com.termux/>
+2. Open Termux and grant storage access (for your music files):
+   ```bash
+   termux-setup-storage
+   ```
+3. That's it — `setup-termux.sh` handles the rest (see below).
+
 ### 2) Get the code
 
 ```bash
@@ -82,12 +118,18 @@ git clone https://github.com/Amirhossein41148/Harmonia.git
 cd Harmonia
 ```
 
-> No `git`? Just download the ZIP from the [releases page](https://github.com/Amirhossein41148/Harmonia/releases)
-> and extract it. You only need `index.php` and `router.php`.
+> No `git`? Download the ZIP from the [releases page](https://github.com/Amirhossein41148/Harmonia/releases)
+> and extract it. You only need `index.php` and `router.php` (plus the launcher for your OS).
 
 ### 3) Run it
 
-#### ▶️ Option A — PHP built-in server (easiest, recommended for testing)
+#### ▶️ Option A — Built-in PHP server (easiest, recommended for testing)
+
+**Windows:** double-click `start.bat`
+**Linux/macOS:** `bash start.sh`
+**Android (Termux):** `bash setup-termux.sh`
+
+Or manually:
 
 ```bash
 php -S localhost:8080 router.php
@@ -98,32 +140,10 @@ Then open **<http://localhost:8080>** in your browser. 🎉
 > `router.php` blocks direct downloads of the database (`.db` files) and `data/`
 > — the built-in server ignores `.htaccess`, so this guard is required.
 
-#### ▶️ Option B — Apache
+#### ▶️ Option B — Apache / nginx (server)
 
-1. Put the folder in your webroot (e.g. `htdocs/` on XAMPP, `/var/www/html/` on Linux)
-2. Make sure `mod_php` or `php-fpm` is enabled
-3. Open <http://localhost/Harmonia/>
-
-> Apache automatically respects the included `.htaccess` (blocks `.db` and `data/`).
-
-#### ▶️ Option C — nginx
-
-```nginx
-server {
-    listen 80;
-    server_name music.local;
-    root /var/www/Harmonia;
-    index index.php;
-
-    location ~ \.db$ { deny all; }
-    location ^~ /data/ { deny all; }
-    location ~ \.php$ {
-        include fastcgi_params;
-        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-    }
-}
-```
+For a real server (VPS, shared hosting, always-on): see **`README_Server.md`** —
+a complete 0-to-100 guide (PHP, Apache, nginx, HTTPS with Let's Encrypt, systemd, hardening).
 
 ### 4) First run
 
@@ -135,15 +155,53 @@ server {
 > 💾 Everything (library, likes, playlists) is saved in a local SQLite database
 > (`musicplayer.db`) — it persists across restarts automatically.
 
-### 5) Ports, LAN & mobile
+### 5) LAN & mobile access
 
-To listen on your LAN (so your phone can use it):
+To listen from your phone (same Wi-Fi):
 
 ```bash
 php -S 0.0.0.0:8080 router.php
 ```
 
-Then open `http://<your-ip>:8080` from any device on the same network.
+The launcher scripts print your LAN IP automatically. Then open `http://<your-ip>:8080` on your phone.
+
+---
+
+## 📱 Android — full guide (Termux + PWA)
+
+### 1) Install Termux
+
+- From **F-Droid** (recommended): <https://f-droid.org/packages/com.termux/>
+  (the Play Store version is outdated — use F-Droid)
+
+### 2) Setup & run
+
+```bash
+# Allow access to your phone's storage (music files)
+termux-setup-storage
+
+# Download Harmonia
+pkg install -y git
+git clone https://github.com/Amirhossein41148/Harmonia.git
+cd Harmonia
+
+# Install PHP + start (one command)
+bash setup-termux.sh
+```
+
+The script installs PHP if needed, detects your IP, and starts the server.
+
+### 3) Install as an app (PWA)
+
+1. With the server running, open **<http://127.0.0.1:8080>** in Chrome/Edge on your phone
+2. Tap the browser menu → **Add to Home screen** (or "Install app")
+3. Harmonia now appears as a full-screen app with its own icon 🎵
+
+> Your music lives under `~/storage/music` (Termux's link to `/sdcard/Music`).
+> Scan that path in the Library tab.
+
+> ⚠️ **Note:** PHP's built-in server runs only while Termux is open and the script is running.
+> For 24/7 service, use **README_Server.md** (host on a real server) or keep Termux running.
 
 ---
 
@@ -200,10 +258,19 @@ All endpoints return JSON unless noted. Base: `index.php?action=...`
 
 ```
 Harmonia/
-├── index.php        ← the whole app (UI + API + DB) — one file
-├── router.php       ← security guard for `php -S` (blocks *.db, data/)
-├── README.md        ← this file
-├── README_Fa.md     ← فارسی 🇮🇷
+├── index.php          ← the whole app (UI + API + DB) — one file
+├── router.php         ← security guard for `php -S` (blocks *.db, data/)
+├── manifest.json      ← PWA manifest (installable app on phone)
+├── sw.js              ← service worker (offline shell, never caches audio)
+├── assets/
+│   ├── icon-192.png   ← PWA icon
+│   └── icon-512.png   ← PWA icon (maskable)
+├── start.bat          ← Windows launcher (double-click)
+├── start.sh           ← Linux/macOS launcher
+├── setup-termux.sh    ← Android/Termux installer + launcher
+├── README.md          ← this file
+├── README_Fa.md       ← فارسی 🇮🇷
+├── README_Server.md   ← server deployment guide (0-to-100)
 └── LICENSE
 ```
 
@@ -227,12 +294,15 @@ for the database. If that's not possible, it falls back to `data/` (protected by
 | Problem | Fix |
 |---|---|
 | `php: command not found` | PHP is not installed or not in PATH (see step 1) |
+| `start.bat` shows "Press any key" immediately | Re-download from v3.0 release — old builds had LF line endings; v3.0 ships CRLF |
+| `start.sh` / `setup-termux.sh` error with `\r` or `command not found: $'\r'` | The file was saved with Windows line endings. Fix: `sed -i 's/\r$//' start.sh` or `dos2unix start.sh` |
 | Blank page | `php -l index.php` to lint; check PHP version ≥ 8.0 |
 | Persian tags look broken | Install `php-mbstring` (and `php-fileinfo`) |
 | Seek bar doesn't jump | You're using an old version — Range streaming needs v2.3.0+ |
 | Database downloads as a file | You're using `php -S` **without** `router.php` — add it |
 | `403 Forbidden` when streaming | The file is not an audio file or is outside allowed paths |
-| Slow scan on huge libraries | v2.5.0 scans with transactions — one pass |
+| Port 8080 already in use | `netstat -ano | findstr :8080` (Windows) / `ss -tlnp | grep 8080` (Linux) — then change the port in the launcher |
+| "Add to Home Screen" not showing on phone | Open the site in Chrome/Edge, make sure it's over HTTP(S) and the manifest loads |
 
 ---
 
@@ -241,15 +311,24 @@ for the database. If that's not possible, it falls back to `data/` (protected by
 The project is tested with:
 - **PHP lint** (`php -l`) on every change
 - **Node.js** unit tests for the queue engine (24+ cases: repeat modes, shuffle, auto-advance)
-- **jsdom** browser tests (playback, language switch, favorites playlist, explorer)
-- **HTTP API tests** (all endpoints, Range 206/416, security 403s)
+- **jsdom** browser tests (playback, language switch, favorites playlist, explorer, search, queue panel)
+- **HTTP API tests** (all endpoints, Range 206/416, security 403s, cover extraction)
 - **XSS** tests with hostile filenames
+- **Launcher tests** — `start.sh` executed for real, Termux setup simulated with mocks, line-ending (CRLF/LF) matrix verified
 
 ---
 
 ## 📜 Changelog
 
-### v2.5.0 (newest)
+### v3.0 (newest)
+- 📲 **PWA** — installable on Android/iOS home screen, custom icons, offline shell
+- 📱 **Android/Termux support** — one-command setup (`setup-termux.sh`), no root
+- 🚀 **One-click launchers** — `start.bat` (CRLF-safe, auto PHP detection), `start.sh` (multi-method IP detection), `setup-termux.sh`
+- 🔀 **Fixed RTL transport buttons** — Previous/Next now mirror correctly in Farsi (flex-direction: row-reverse)
+- 📚 **README_Server.md** — complete server deployment guide
+- 🐛 Various bug fixes
+
+### v2.5.0
 - 🖼️ **Album art** — embedded cover shown on player + blurred background
 - 🔍 **Instant search** in library
 - 📜 **Play queue panel** — view / jump / remove / clear
@@ -257,7 +336,7 @@ The project is tested with:
 - 📱 **Media Session** API (lock-screen / media keys)
 - ⌨️ **Keyboard shortcuts** (Space, ←/→, N, P)
 - 🐛 Fixed floating "bubble" ripple on like button & equalizer close button
-- 🐛 Fixed toast stacking (old toast removed before new one)
+- 🐛 Fixed toast stacking
 
 ### v2.4.0
 - 🌐 Full Farsi/English i18n with RTL/LTR

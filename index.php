@@ -1,6 +1,11 @@
 <?php
-// ====================== Harmonia Music Player v2.5.0 ======================
-// New in v2.5.0:
+// ====================== Harmonia Music Player v3.0.0 ======================
+// New in v3.0.0:
+//  - PWA: installable on Android/iOS home screen (manifest.json + sw.js)
+//  - Android/Termux support (setup-termux.sh), one-command setup, no root
+//  - One-click launchers: start.bat (Windows), start.sh (Linux/macOS)
+//  - Fixed RTL transport buttons (Previous/Next mirror in Farsi mode)
+//  - README_Server.md: full server deployment guide (0-to-100)
 //  - Album art (embedded APIC/PIC) on player + blurred background
 //  - Instant library search
 //  - Play queue panel (view/jump/remove/clear)
@@ -644,8 +649,15 @@ if ($action === 'toggle_like_path') {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>🎧 Harmonia v2.5.0</title>
+    <title>🎧 Harmonia v3.0.0</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icon-192.png">
+    <meta name="theme-color" content="#0d0d1a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <style>
         :root {
             --bg: #0a0a1a;
@@ -742,6 +754,9 @@ if ($action === 'toggle_like_path') {
 
         /* ---------- Transport controls (prettier) ---------- */
         .controls { display: flex; gap: 16px; justify-content: center; align-items: center; margin-top: 5px; }
+        /* v3.0: در حالت RTL دکمه‌های قبلی/بعدی باید آینه‌ای (mirror) شوند،
+           وگرنه چیدمان برعکس می‌شود — فلکس را معکوس می‌کنیم */
+        html[dir="rtl"] .controls { flex-direction: row-reverse; }
         .controls button {
             background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03));
             border: 1.5px solid rgba(255,255,255,0.16);
@@ -1945,6 +1960,13 @@ document.querySelectorAll('.nav button').forEach(btn=>{
     updatePlayerLike();
     updateRepeatButton();
 })();
+
+/* ===================== PWA (v3.0) ===================== */
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+}
 </script>
 </body>
 </html>
