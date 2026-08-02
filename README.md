@@ -11,6 +11,10 @@
 ![Size](https://img.shields.io/badge/single--file-100%25-blue)
 
 ---
+## 🌍 Languages
+- [🇬🇧 English](README.md)
+- [🇮🇷 فارسی](README_Fa.md)
+
 
 ## ✨ Features
 
