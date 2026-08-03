@@ -9,7 +9,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey)
 ![Size](https://img.shields.io/badge/single--file-100%25-blue)
-
+<img width="1672" height="941" alt="harmonia" src="https://github.com/user-attachments/assets/abfcf84c-ebf0-4972-a428-577f7c593476" />
 ---
 ## 🌍 Languages
 - [🇬🇧 English](README.md)
