@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff4d6d"/>
+      <stop offset="100%" stop-color="#00d4ff"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0a0a0f"/>
+      <stop offset="100%" stop-color="#15152a"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="176" height="176" rx="40" fill="url(#bg)"/>
+  <!-- Glow -->
+  <ellipse cx="80" cy="90" rx="40" ry="50" fill="#00d4ff" opacity="0.15" filter="url(#glow)"/>
+  <!-- Note head -->
+  <ellipse cx="75" cy="118" rx="19" ry="14" fill="url(#g1)" transform="rotate(-20 75 118)"/>
+  <!-- Stem -->
+  <rect x="89" y="50" width="6" height="70" fill="url(#g1)"/>
+  <!-- Flag -->
+  <path d="M95 50 Q120 55 125 75 Q115 65 95 70 Z" fill="url(#g1)"/>
+  <!-- Sound wave bars -->
+  <rect x="105" y="82" width="4" height="28" rx="2" fill="#ff4d6d" opacity="0.7"/>
+  <rect x="113" y="72" width="4" height="48" rx="2" fill="#e63e8a" opacity="0.8"/>
+  <rect x="121" y="78" width="4" height="36" rx="2" fill="#00d4ff" opacity="0.9"/>
+  <rect x="129" y="66" width="4" height="60" rx="2" fill="#00d4ff"/>
+  <rect x="137" y="76" width="4" height="40" rx="2" fill="#00b8e6" opacity="0.8"/>
+</svg>
