@@ -1,5 +1,5 @@
 <?php
-// ====================== Music Player v2.1.0 — Dev-server router ======================
+// ====================== Harmonia v3.0.0-beta.1 — Dev-server router ======================
 // Use with PHP's built-in server:
 //   php -S localhost:8080 router.php
 // Blocks direct download of the database (.db) and the data/ folder,

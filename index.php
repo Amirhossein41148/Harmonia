@@ -1,5 +1,5 @@
 <?php
-// ====================== Harmonia Music Player v3.0.0 ======================
+// ====================== Harmonia Music Player v3.0.0-beta.1 ======================
 // New in v3.0.0:
 //  - PWA: installable on Android/iOS home screen (manifest.json + sw.js)
 //  - Android/Termux support (setup-termux.sh), one-command setup, no root
@@ -649,7 +649,7 @@ if ($action === 'toggle_like_path') {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>🎧 Harmonia v3.0.0</title>
+    <title>🎧 Harmonia v3.0.0-beta.1</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -669,7 +669,10 @@ if ($action === 'toggle_like_path') {
             --sub: #aaa;
             --thumb: 22px;
         }
-        * { margin:0; padding:0; box-sizing:border-box; cursor: none !important; }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        @media (hover: hover) and (pointer: fine) {
+            * { cursor: none !important; }
+        }
         body {
             background: radial-gradient(circle at 20% 30%, #1e1e35, #0a0a1a);
             font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
@@ -837,7 +840,7 @@ if ($action === 'toggle_like_path') {
         .popup-menu {
             position: fixed; background: #2a2a40; border: 2px solid var(--accent2);
             border-radius: 12px; padding: 8px 0; z-index: 3000; min-width: 160px;
-            box-shadow: 0 0 30px rgba(0,0,0,0.8); direction: rtl;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8); direction: inherit;
         }
         .popup-menu div { padding: 10px 16px; cursor: pointer; transition: background 0.2s; color: white; }
         .popup-menu div:hover { background: rgba(255,255,255,0.15); }
@@ -1101,7 +1104,8 @@ const I18N = {
         'queue.title':'📜 صف پخش','queue.empty':'صف خالی است','queue.clear':'🗑 پاک کردن صف','queue.cleared':'صف پاک شد',
         'library.searchPh':'جستجو در آهنگ‌ها...','library.noMatch':'آهنگی پیدا نشد 🔍',
         'eq.title':'🎚 اکولایزر ۱۰ بانده','eq.flat':'تخت','eq.chill':'چیل','eq.phonk':'فانک','eq.custom':'سفارشی',
-        'toast.liked':'❤ لایک شد','toast.unliked':'💔 لایک برداشته شد'
+        'toast.liked':'❤ لایک شد','toast.unliked':'💔 لایک برداشته شد',
+        'player.repeatOff':'🔁 تکرار خاموش','player.repeatOne':'🔂 تکرار یک آهنگ','player.repeatAll':'🔁 تکرار همه'
     },
     en: {
         'nav.player':'🎧 Player','nav.library':'📚 Library','nav.playlists':'📂 Playlists','nav.explorer':'📁 Explorer','nav.settings':'⚙️ Settings',
@@ -1119,7 +1123,8 @@ const I18N = {
         'queue.title':'📜 Play Queue','queue.empty':'Queue is empty','queue.clear':'🗑 Clear queue','queue.cleared':'Queue cleared',
         'library.searchPh':'Search tracks...','library.noMatch':'No tracks found 🔍',
         'eq.title':'🎚 10-Band Equalizer','eq.flat':'Flat','eq.chill':'Chill','eq.phonk':'Phonk','eq.custom':'Custom',
-        'toast.liked':'❤ Liked','toast.unliked':'💔 Unliked'
+        'toast.liked':'❤ Liked','toast.unliked':'💔 Unliked',
+        'player.repeatOff':'🔁 Repeat off','player.repeatOne':'🔂 Repeat one','player.repeatAll':'🔁 Repeat all'
     }
 };
 const LS_LANG = 'harmonia_lang';
@@ -1587,7 +1592,7 @@ function updateRepeatButton(){
 document.getElementById('repeatBtn').addEventListener('click',()=>{
     queueEngine.repeat=(queueEngine.repeat+1)%3;
     updateRepeatButton();
-    showToast(['🔁 ' + t('player.unknown'), '🔂 ' + t('player.unknown'), '🔁'][queueEngine.repeat]);
+    showToast([t('player.repeatOff'), t('player.repeatOne'), t('player.repeatAll')][queueEngine.repeat]);
 });
 document.getElementById('shuffleBtn').addEventListener('click',function(){
     queueEngine.shuffle=!queueEngine.shuffle;
@@ -1655,9 +1660,10 @@ function showAddToPlaylistPopup(x,y,trackId){
     const popup=document.getElementById('playlistPopup');
     popup.innerHTML='';
     loadPlaylists().then(pls=>{
-        if(pls.length===0) popup.innerHTML='<div>'+t('playlists.none')+'</div>';
+        const userPls=pls.filter(p=>p.special!=='likes'&&Number(p.id)>0);
+        if(userPls.length===0) popup.innerHTML='<div>'+t('playlists.none')+'</div>';
         else{
-            pls.forEach(p=>{
+            userPls.forEach(p=>{
                 const item=document.createElement('div');
                 item.textContent=p.name;
                 item.addEventListener('click',()=>{ addToPlaylist(p.id,trackId); popup.style.display='none'; });
@@ -1665,7 +1671,7 @@ function showAddToPlaylistPopup(x,y,trackId){
             });
             const allItem=document.createElement('div');
             allItem.textContent=t('playlists.addAll');
-            allItem.addEventListener('click',()=>{ pls.forEach(p=>addToPlaylist(p.id,trackId)); popup.style.display='none'; });
+            allItem.addEventListener('click',()=>{ userPls.forEach(p=>addToPlaylist(p.id,trackId)); popup.style.display='none'; });
             popup.appendChild(allItem);
         }
         popup.style.display='block';
@@ -1680,6 +1686,12 @@ document.addEventListener('click',e=>{ if(!e.target.closest('#playlistPopup')&&!
 let explorerPath='', explorerFiles=[], explorerHistory=[];
 
 function pushHistory(path){ if(explorerHistory[explorerHistory.length-1]!==path) explorerHistory.push(path); }
+
+function navigateExplorer(path){
+    pushHistory(explorerPath);
+    if(path==='') loadDrives();
+    else loadExplorer(path);
+}
 
 async function loadExplorer(path){
     const res=await fetch('?action=explorer&path='+encodeURIComponent(path));
@@ -1717,9 +1729,7 @@ function renderFolderTree(currentPath,folders){
     });
     document.querySelectorAll('#folderTree .folder-item').forEach(item=>{
         item.addEventListener('click',function(){
-            const p=this.dataset.path;
-            if(p===''){ loadDrives(); return; }
-            pushHistory(p); loadExplorer(p);
+            navigateExplorer(this.dataset.path);
         });
     });
 }
@@ -1743,7 +1753,6 @@ function renderExplorerFiles(){
             updatePlayerLike();
         });
         div.addEventListener('click',()=>{
-            pushHistory(explorerPath);
             playExplorerQueue(explorerFiles, f.path);
         });
         list.appendChild(div);
@@ -1760,23 +1769,20 @@ async function loadDrives(){
     drives.forEach(d=>{ tree.innerHTML+=`<div class="folder-item" data-path="${esc(d)}"><i>💽</i> ${esc(d)}</div>`; });
     document.querySelectorAll('#folderTree .folder-item').forEach(item=>{
         item.addEventListener('click',function(){
-            const p=this.dataset.path;
-            if(p===''){ loadDrives(); return; }
-            pushHistory(p); loadExplorer(p);
+            navigateExplorer(this.dataset.path);
         });
     });
     document.getElementById('explorerFileList').innerHTML='';
 }
 
 document.getElementById('explorerBack').addEventListener('click',()=>{
-    if(explorerHistory.length===0) return;   // روی root هستیم — جایی برای برگشت نیست
-    explorerHistory.pop();                    // خودِ مسیر فعلی
-    if(explorerHistory.length>0){ loadExplorer(explorerHistory[explorerHistory.length-1]); }
-    else { loadDrives(); }                    // برگشت به My Computer
+    if(explorerHistory.length===0) return;
+    const prev=explorerHistory.pop();
+    if(prev==='') loadDrives();
+    else loadExplorer(prev);
 });
 document.getElementById('explorerPlayAll').addEventListener('click',()=>{
     if(explorerFiles.length===0) return;
-    pushHistory(explorerPath);
     playExplorerQueue(explorerFiles, explorerFiles[0].path);
 });
 document.getElementById('explorerScanRecursive').addEventListener('click',async()=>{

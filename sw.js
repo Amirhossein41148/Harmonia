@@ -1,14 +1,13 @@
-/* Harmonia v3.0 — Service Worker (PWA)
+/* Harmonia v3.0.0-beta.1 — Service Worker (PWA)
    کش صفحه و فایل‌های اصلی برای راه‌اندازی سریع و استفاده آفلاین.
    نکته: درخواست‌های API/استریم (دارای ?action=) هرگز کش نمی‌شوند. */
-const CACHE = 'harmonia-v3';
+const CACHE = 'harmonia-v3-beta1';
 const CORE = [
   './',
   './index.php',
   './manifest.json',
   './assets/icon-192.png',
-  './assets/icon-512.png',
-  './router.php'
+  './assets/icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {

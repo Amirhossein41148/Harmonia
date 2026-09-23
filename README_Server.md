@@ -1,6 +1,6 @@
 # 🌐 Harmonia — Server Deployment Guide (0 to 100)
 
-Complete step-by-step guide to run **Harmonia v3.0** on a real server
+Complete step-by-step guide to run **Harmonia v3.0.0-beta.1** on a real server
 (VPS, dedicated server, or shared hosting) so it's available **24/7**
 to you and anyone you share it with — no terminal window needed to keep it alive.
 

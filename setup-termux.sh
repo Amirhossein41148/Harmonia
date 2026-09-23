@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # ============================================================
-#  Harmonia v3.0 - Android (Termux) setup & start
+#  Harmonia v3.0.0-beta.1 - Android (Termux) setup & start
 #  Installs PHP (if needed) and runs the player.
 #  No root required. Run with:  bash setup-termux.sh
 # ============================================================
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 echo
 echo "  ================================================"
-echo "   Harmonia v3.0 - Android (Termux)"
+echo "   Harmonia v3.0.0-beta.1 - Android (Termux)"
 echo "  ================================================"
 echo
 
@@ -23,6 +23,19 @@ if ! command -v php >/dev/null 2>&1; then
     pkg install -y php
 else
     echo "  [2/3] PHP already installed: $(php -v 2>/dev/null | head -1)"
+fi
+
+# Termux bundles sqlite3/mbstring/fileinfo inside the php package — verify they exist
+missing=""
+for ext in sqlite3 mbstring fileinfo; do
+    php -m 2>/dev/null | grep -qi "^${ext}$" || missing="$missing $ext"
+done
+if [ -n "$missing" ]; then
+    echo
+    echo "  [ERROR] PHP is missing required extension(s):$missing"
+    echo "  Try: pkg update && pkg upgrade php"
+    echo
+    exit 1
 fi
 
 # --- Detect LAN IP (tries several methods) ---

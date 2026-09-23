@@ -1,6 +1,7 @@
 # 🎧 Harmonia — Web Music Player
 
-> **v3.0** — A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
+> **v3.0.0-beta.1** — Pre-release beta for cross-platform testing (Windows, Linux, macOS, Android).
+> A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
 > No JavaScript frameworks. No build tools. No database setup. Just PHP.
 > Runs on **Windows, Linux, macOS, and Android** (Termux / PWA).
 
@@ -50,7 +51,7 @@
 
 | Platform | Command | Notes |
 |---|---|---|
-| 🪟 Windows | `start.bat` (double-click) | Auto-detects PHP in PATH; CRLF-safe |
+| 🪟 Windows | `start.bat` (double-click) | Auto-detects PHP + LAN IP; binds `0.0.0.0:8080` for phone access |
 | 🐧 Linux / 🍎 macOS | `bash start.sh` | Detects LAN IP automatically |
 | 📱 Android (Termux) | `bash setup-termux.sh` | Installs PHP automatically |
 
@@ -129,7 +130,7 @@ cd Harmonia
 
 #### ▶️ Option A — Built-in PHP server (easiest, recommended for testing)
 
-**Windows:** double-click `start.bat`
+**Windows:** double-click `start.bat` (listens on all interfaces — phone access on same Wi-Fi works)
 **Linux/macOS:** `bash start.sh`
 **Android (Termux):** `bash setup-termux.sh`
 
@@ -324,7 +325,17 @@ The project is tested with:
 
 ## 📜 Changelog
 
-### v3.0 (newest)
+### v3.0.0-beta.1 (pre-release — test on all platforms)
+- 🐛 **Windows:** `start.bat` now binds `0.0.0.0:8080` and prints your LAN IP (phone access fixed)
+- 🐛 **macOS:** improved LAN IP detection in `start.sh`
+- 🐛 **Android/Termux:** PHP extension check after install (`sqlite3`, `mbstring`, `fileinfo`)
+- 🐛 **Mobile UI:** custom cursor hidden only on desktop mouse; touch devices keep normal cursor
+- 🐛 **Explorer:** back button navigation fixed; play actions no longer pollute folder history
+- 🐛 **Playlists:** “Add to playlist” popup skips protected Favorites (was showing blank / 403)
+- 🐛 **Repeat button:** toast now shows correct mode labels (was showing “unknown”)
+- 🐛 **PWA:** manifest `dir` set to `auto`; service worker cache bumped (drops `router.php` from cache)
+
+### v3.0.0
 - 📲 **PWA** — installable on Android/iOS home screen, custom icons, offline shell
 - 📱 **Android/Termux support** — one-command setup (`setup-termux.sh`), no root
 - 🚀 **One-click launchers** — `start.bat` (CRLF-safe, auto PHP detection), `start.sh` (multi-method IP detection), `setup-termux.sh`
