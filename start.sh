@@ -33,7 +33,7 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-# --- Detect LAN IP (tries 3 methods, falls back to 127.0.0.1) ---
+# --- Detect LAN IP (tries 4 methods, falls back to 127.0.0.1) ---
 get_ip() {
     local ip
     # 1) hostname -I  (most Linux)
@@ -44,7 +44,7 @@ get_ip() {
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     # 3) ifconfig     (macOS, older systems)
     ip=$(ifconfig 2>/dev/null | awk '/inet / && $2!="127.0.0.1" && $2!~/^127\./ {gsub("addr:","",$2); print $2; exit}')
-    [ -n "$ip" ] && { echo "$ip"; return; }
+    [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     # 4) ipconfig getifaddr (macOS fallback)
     ip=$(ipconfig getifaddr en0 2>/dev/null)
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
@@ -55,17 +55,44 @@ get_ip() {
 
 IP=$(get_ip)
 
+# --- Choose available port (try 8080, fall back to 8081) ---
+check_port_free() {
+    php -r '$s = @fsockopen("127.0.0.1", (int)$argv[1], $errno, $errstr, 0.5); if ($s) { fclose($s); exit(1); } exit(0);' "$1" 2>/dev/null
+}
+
+PORT=8080
+if ! check_port_free "$PORT"; then
+    echo "  Port 8080 is in use, trying port 8081..."
+    PORT=8081
+    if ! check_port_free "$PORT"; then
+        echo "  [ERROR] Neither port 8080 nor 8081 is available."
+        exit 1
+    fi
+fi
+
 echo
 echo "  ================================================"
 echo "   Harmonia v3.0.0-beta.1 - Music Player"
 echo "   ------------------------------------------------"
-echo "   On this PC   :  http://127.0.0.1:8080"
+echo "   On this PC   :  http://127.0.0.1:${PORT}"
 if [ "$IP" != "127.0.0.1" ]; then
-    echo "   From phone   :  http://${IP}:8080   (same Wi-Fi)"
+    echo "   From phone   :  http://${IP}:${PORT}   (same Wi-Fi)"
 fi
 echo "   ------------------------------------------------"
 echo "   Press Ctrl+C to stop the server."
 echo "  ================================================"
 echo
 
-exec php -S 0.0.0.0:8080 router.php
+# --- Open in default browser (Linux: xdg-open, macOS: open) ---
+if [ "${HARMONIA_NO_BROWSER:-0}" != "1" ]; then
+    (
+        sleep 1
+        if command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "http://127.0.0.1:${PORT}" >/dev/null 2>&1
+        elif command -v open >/dev/null 2>&1; then
+            open "http://127.0.0.1:${PORT}" >/dev/null 2>&1
+        fi
+    ) &
+fi
+
+exec php -S 0.0.0.0:"$PORT" router.php

@@ -348,7 +348,7 @@ function listFolder($dir) {
     if (!$items) return $res;
     foreach ($items as $item) {
         if ($item === '.' || $item === '..') continue;
-        if ($item[0] === '.') continue;
+        if ($item === '' || $item[0] === '.') continue;
         $full = $dir . '/' . $item;
         if (is_dir($full)) {
             $res['folders'][] = $item;
@@ -371,14 +371,16 @@ function recursiveScan($dir) {
             new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
             function ($current) {
                 $name = $current->getFilename();
-                if ($name[0] === '.') return false;
+                if ($name === '' || $name[0] === '.') return false;
                 return $current->isDir() || in_array(strtolower($current->getExtension()), ['mp3','wav','ogg','flac','m4a','aac','opus']);
             }
         );
         $rit = new RecursiveIteratorIterator($it);
         $rit->setMaxDepth(12);
+        $max = 5000; // hard cap so scanning a whole drive can't exhaust memory
         foreach ($rit as $file) {
             if ($file->isFile()) $files[] = str_replace('\\', '/', $file->getPathname());
+            if (count($files) >= $max) break;
         }
     } catch (Exception $e) {}
     return $files;
@@ -650,7 +652,7 @@ if ($action === 'toggle_like_path') {
 <head>
     <meta charset="UTF-8">
     <title>🎧 Harmonia v3.0.0-beta.1</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <link rel="apple-touch-icon" href="assets/icon-192.png">
@@ -978,7 +980,7 @@ if ($action === 'toggle_like_path') {
             <div id="nowPlaying" class="now-playing">
                 <div class="track-title" id="npTitle">🎵 <span data-i18n="player.noTrack">آهنگی انتخاب نشده</span></div>
                 <div class="track-artist" id="npArtist">───</div>
-                <button class="player-like-btn" id="playerLikeBtn" title="❤">❤</button>
+                <button class="player-like-btn" id="playerLikeBtn" title="❤" data-aria="player.like">❤</button>
             </div>
         </div>
         <div class="progress-row">
@@ -987,11 +989,11 @@ if ($action === 'toggle_like_path') {
             <span class="time" id="totalTime">0:00</span>
         </div>
         <div class="controls">
-            <button id="shuffleBtn" title="Shuffle">🔀</button>
-            <button id="prevBtn" title="Previous">⏮</button>
+            <button id="shuffleBtn" title="Shuffle" data-aria="player.shuffle">🔀</button>
+            <button id="prevBtn" title="Previous" data-aria="player.previous">⏮</button>
             <button id="repeatBtn" title="Repeat"><span id="repeatIcon">🔁</span></button>
-            <button id="nextBtn" title="Next">⏭</button>
-            <button id="queueBtn" title="Queue">📜</button>
+            <button id="nextBtn" title="Next" data-aria="player.next">⏭</button>
+            <button id="queueBtn" title="Queue" data-aria="player.queue">📜</button>
         </div>
     </div>
 
@@ -1062,7 +1064,7 @@ if ($action === 'toggle_like_path') {
 
 <div class="modal-overlay" id="eqModal">
     <div class="modal-content">
-        <button class="modal-close" id="closeEQModal">✖</button>
+        <button class="modal-close" id="closeEQModal" data-aria="common.close">✖</button>
         <h3 style="color:var(--accent2); text-align:center; font-family: 'Lalezar','Vazirmatn','Segoe UI',sans-serif;" data-i18n="eq.title">🎚 اکولایزر ۱۰ بانده</h3>
         <select id="presetSelect" style="font-family:inherit;">
             <option value="flat" data-i18n="eq.flat">تخت</option>
@@ -1076,7 +1078,7 @@ if ($action === 'toggle_like_path') {
 
 <div class="modal-overlay" id="queueModal">
     <div class="modal-content" style="max-width:420px;">
-        <button class="modal-close" id="closeQueueModal">✖</button>
+        <button class="modal-close" id="closeQueueModal" data-aria="common.close">✖</button>
         <h3 style="color:var(--accent2); text-align:center; font-family: 'Lalezar','Vazirmatn','Segoe UI',sans-serif;" data-i18n="queue.title">📜 صف پخش</h3>
         <div class="track-list" id="queueList" style="max-height:320px; overflow-y:auto;"></div>
         <div style="text-align:center; margin-top:12px;">
@@ -1091,6 +1093,7 @@ const I18N = {
     fa: {
         'nav.player':'🎧 پخش','nav.library':'📚 کتابخانه','nav.playlists':'📂 پلی‌لیست‌ها','nav.explorer':'📁 اکسپلورر','nav.settings':'⚙️ تنظیمات',
         'player.noTrack':'آهنگی انتخاب نشده','player.unknown':'───','player.noLibrary':'⚠️ ابتدا آهنگی به کتابخانه اضافه کنید','player.trackRemoved':'⚠️ فایل حذف شده و از کتابخانه پاک شد',
+        'player.shuffle':'حالت تصادفی','player.previous':'آهنگ قبلی','player.next':'آهنگ بعدی','player.queue':'صف پخش','player.like':'پسندیدم','common.close':'بستن',
         'library.scanPh':'مسیر پوشه...','library.scan':'🔍 اسکن','library.cleanup':'🧹 پاکسازی','library.scanPath':'⚠️ مسیر را وارد کنید',
         'library.added':'🔍 {n} آهنگ جدید اضافه شد','library.cleaned':'🧹 {n} آهنگ حذف‌شده پاک شد','library.noname':'بی‌نام','library.unknownArtist':'نامشخص',
         'playlists.select':'-- انتخاب پلی‌لیست --','playlists.new':'➕ جدید','playlists.delete':'🗑 حذف','playlists.namePrompt':'نام پلی‌لیست جدید:',
@@ -1110,6 +1113,7 @@ const I18N = {
     en: {
         'nav.player':'🎧 Player','nav.library':'📚 Library','nav.playlists':'📂 Playlists','nav.explorer':'📁 Explorer','nav.settings':'⚙️ Settings',
         'player.noTrack':'No track selected','player.unknown':'───','player.noLibrary':'⚠️ Add a track to the library first','player.trackRemoved':'⚠️ File deleted — removed from library',
+        'player.shuffle':'Shuffle','player.previous':'Previous track','player.next':'Next track','player.queue':'Queue','player.like':'Like','common.close':'Close',
         'library.scanPh':'Folder path...','library.scan':'🔍 Scan','library.cleanup':'🧹 Cleanup','library.scanPath':'⚠️ Enter a path',
         'library.added':'🔍 {n} new track(s) added','library.cleaned':'🧹 Removed {n} missing track(s)','library.noname':'Untitled','library.unknownArtist':'Unknown',
         'playlists.select':'-- Select playlist --','playlists.new':'➕ New','playlists.delete':'🗑 Delete','playlists.namePrompt':'New playlist name:',
@@ -1128,19 +1132,25 @@ const I18N = {
     }
 };
 const LS_LANG = 'harmonia_lang';
-let currentLang = localStorage.getItem(LS_LANG) || 'fa';
+
+/* localStorage is unavailable on file:// (Chrome treats each file as a unique origin)
+   and in private mode — wrap so the app degrades gracefully instead of throwing. */
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let currentLang = lsGet(LS_LANG) || 'fa';
 function t(key, vars) {
     let s = (I18N[currentLang] && I18N[currentLang][key]) || I18N.fa[key] || key;
     if (vars) for (const k in vars) s = s.replace('{'+k+'}', vars[k]);
     return s;
 }
 function applyLang() {
-    currentLang = localStorage.getItem(LS_LANG) || 'fa';
+    currentLang = lsGet(LS_LANG) || 'fa';
     const dir = currentLang === 'en' ? 'ltr' : 'rtl';
     document.documentElement.lang = currentLang;
     document.documentElement.dir = dir;
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.aria)); });
     document.getElementById('langName').textContent = t('lang.' + currentLang);
     // re-render dynamic bits
     renderLibrary();
@@ -1151,7 +1161,7 @@ function applyLang() {
 }
 document.getElementById('langSwitch').addEventListener('click', () => {
     const next = currentLang === 'fa' ? 'en' : 'fa';
-    localStorage.setItem(LS_LANG, next);
+    lsSet(LS_LANG, next);
     applyLang();
     showToast(next === 'en' ? '🌐 English' : '🌐 فارسی');
 });
