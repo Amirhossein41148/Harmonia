@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Harmonia v3.0.0-beta.1 - Linux/macOS quick start
+#  Harmonia v3.1.0 - Linux/macOS quick start
 #  Runs the player with PHP's built-in server.
 #  Requires PHP (see messages below for install commands).
 # ============================================================
@@ -72,7 +72,7 @@ fi
 
 echo
 echo "  ================================================"
-echo "   Harmonia v3.0.0-beta.1 - Music Player"
+echo "   Harmonia v3.1.0 - Music Player"
 echo "   ------------------------------------------------"
 echo "   On this PC   :  http://127.0.0.1:${PORT}"
 if [ "$IP" != "127.0.0.1" ]; then

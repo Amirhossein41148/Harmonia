@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # ============================================================
-#  Harmonia v3.0.0-beta.1 - Android (Termux) setup & start
+#  Harmonia v3.1.0 - Android (Termux) setup & start
 #  Installs PHP (if needed) and runs the player.
 #  No root required. Run with:  bash setup-termux.sh
 # ============================================================
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 echo
 echo "  ================================================"
-echo "   Harmonia v3.0.0-beta.1 - Android (Termux)"
+echo "   Harmonia v3.1.0 - Android (Termux)"
 echo "  ================================================"
 echo
 

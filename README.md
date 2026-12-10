@@ -1,6 +1,6 @@
 # 🎧 Harmonia — Web Music Player
 
-> **v3.0.0-beta.1** — Pre-release beta for cross-platform testing (Windows, Linux, macOS, Android).
+> **v3.1.0** — Stable release (supersedes the v3.0.0-beta.1 pre-release): security hardening + launcher parity (Windows, Linux, macOS, Android).
 > A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
 > No JavaScript frameworks. No build tools. No database setup. Just PHP.
 > Runs on **Windows, Linux, macOS, and Android** (Termux / PWA).
@@ -324,6 +324,14 @@ The project is tested with:
 ---
 
 ## 📜 Changelog
+
+### v3.1.0
+- 🔒 **Server security warning** — `README_Server.md` now states clearly: no built-in auth, LAN/localhost only unless behind Basic Auth / an authenticated reverse proxy with `ALLOWED_ROOT` restricted
+- 🖼️ **Cover MIME whitelist** — embedded APIC/PIC art is only served as `image/jpeg`, `image/png` or `image/webp` (declared MIME is never trusted)
+- 🪟 **Windows launcher parity** — `start.bat` now falls back from port 8080 to 8081 and opens the browser automatically, like `start.sh` / `setup-termux.sh`
+- 🌐 **Untagged files** now default to artist `Unknown` instead of a hard-coded Persian string
+- 📲 **PWA** — service-worker cache bumped to `harmonia-v3.1.0`
+- 🧹 **Cross-platform startup** — LF line endings enforced for shell scripts (`.gitattributes`), port conflict fallback + auto-open browser on Linux/macOS/Termux, scan hard cap (5000 files), safe `localStorage` wrapper, `viewport-fit=cover`
 
 ### v3.0.0-beta.1 (pre-release — test on all platforms)
 - 🐛 **Windows:** `start.bat` now binds `0.0.0.0:8080` and prints your LAN IP (phone access fixed)

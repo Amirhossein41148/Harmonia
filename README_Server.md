@@ -1,11 +1,36 @@
 # 🌐 Harmonia — Server Deployment Guide (0 to 100)
 
-Complete step-by-step guide to run **Harmonia v3.0.0-beta.1** on a real server
+Complete step-by-step guide to run **Harmonia v3.1.0** on a real server
 (VPS, dedicated server, or shared hosting) so it's available **24/7**
 to you and anyone you share it with — no terminal window needed to keep it alive.
 
 > 🏠 Just want it on your own PC/phone quickly? Use the built-in server:
 > `start.bat` (Windows), `bash start.sh` (Linux/macOS), `bash setup-termux.sh` (Android).
+
+> ⚠️ **SECURITY WARNING — READ BEFORE DEPLOYING ON A PUBLIC VPS**
+>
+> Harmonia has **no built-in authentication**. As shipped it is meant for
+> **localhost / your trusted home LAN only** (that is what the launcher
+> scripts assume). The Explorer, Library scan and streaming endpoints can
+> browse and play audio files anywhere the PHP process can read.
+>
+> If you put Harmonia on a public VPS, you **must** protect it yourself:
+>
+> 1. Put it **behind authentication** — HTTP Basic Auth at the web-server
+>    level, or an authenticated reverse proxy (e.g. nginx/Apache
+>    `auth_basic`, Caddy basic auth, Cloudflare Access, a VPN…). Never
+>    expose it bare on the public internet.
+> 2. **Restrict file access with `ALLOWED_ROOT`** — set it (in `index.php`
+>    on your deployed copy, or via an `auto_prepend_file`) to the single
+>    folder that contains your music, e.g.
+>    `define('ALLOWED_ROOT', '/var/www/music');`
+>    With the default empty value the app can reach the whole filesystem
+>    the PHP user can read.
+> 3. Keep HTTPS enabled (section 7) and the firewall closed to everything
+>    except SSH/80/443 (section 9).
+>
+> Without 1 + 2, anyone who finds the URL can browse/play your music and
+> modify playlists. Do not skip this.
 
 ---
 
@@ -330,6 +355,9 @@ Then open `http://YOUR_SERVER_IP:8080`.
 - [x] **Prepared statements** — the app uses them everywhere (SQL injection safe)
 - [x] **XSS escaping** — all dynamic output is HTML-escaped
 - [x] **Audio-only streaming** — `stream_file`/`cover` only serve whitelisted audio files → 403 otherwise
+- [x] **Cover MIME whitelist** — embedded art is only served as `image/jpeg`, `image/png` or `image/webp`
+- [ ] **Authentication in front of the app** — Harmonia itself has no login; on any public VPS put HTTP Basic Auth (or an authenticated reverse proxy/VPN) in front of it. LAN/localhost use only otherwise
+- [ ] **`ALLOWED_ROOT` restricted** — set it to your music folder only; the empty default allows the whole filesystem the PHP user can read
 - [ ] **HTTPS enabled** (section 7) — do it!
 - [ ] **Firewall** — only open the ports you need:
   ```bash

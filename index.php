@@ -1,5 +1,5 @@
 <?php
-// ====================== Harmonia Music Player v3.0.0-beta.1 ======================
+// ====================== Harmonia Music Player v3.1.0 ======================
 // New in v3.0.0:
 //  - PWA: installable on Android/iOS home screen (manifest.json + sw.js)
 //  - Android/Termux support (setup-termux.sh), one-command setup, no root
@@ -105,7 +105,7 @@ function isAudioFile($path) {
 function readBasicTags($filePath) {
     $fallback = [
         'title'  => pathinfo($filePath, PATHINFO_FILENAME),
-        'artist' => 'نامشخص',
+        'artist' => 'Unknown',
         'album'  => '',
     ];
     if (!is_file($filePath)) return $fallback;
@@ -280,6 +280,10 @@ function extractAlbumArt($filePath) {
             if ($pos >= strlen($frameData)) break;
             $imgData = substr($frameData, $pos);
             if ($imgData === '') break;
+            // Never trust the declared MIME: only serve whitelisted image types.
+            $mime = strtolower(trim($mime));
+            if ($mime === 'image/jpg') $mime = 'image/jpeg';
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) $mime = 'image/jpeg';
             return ['mime' => $mime, 'data' => $imgData];
         }
         $offset += $hdrLen + $fSize;
@@ -651,7 +655,7 @@ if ($action === 'toggle_like_path') {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>🎧 Harmonia v3.0.0-beta.1</title>
+    <title>🎧 Harmonia v3.1.0</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
