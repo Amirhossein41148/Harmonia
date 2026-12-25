@@ -420,7 +420,11 @@ if ($action === 'explorer') {
 }
 
 if ($action === 'scan') {
-    $folder = $_GET['path'] ?? '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        header('Allow: POST');
+        jsonOut(['error' => 'Method not allowed'], 405);
+    }
+    $folder = $_POST['path'] ?? '';
     if (!is_dir($folder)) jsonOut(['error' => 'Invalid folder'], 400);
     set_time_limit(300);
     $newFiles = recursiveScan($folder);
@@ -458,6 +462,10 @@ if ($action === 'scan') {
 }
 
 if ($action === 'cleanup') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        header('Allow: POST');
+        jsonOut(['error' => 'Method not allowed'], 405);
+    }
     $removed = 0;
     $res = $db->query("SELECT id, path FROM tracks");
     while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
@@ -1309,35 +1317,59 @@ function setNowPlaying(title, artist, isDirect) {
 
 /* --- Album art (v2.5.0) --- */
 let coverLoadedFor = '';
+function getCurrentCoverUrl() {
+    if (currentTrackId >= 0) return '?action=cover&id=' + currentTrackId;
+    if (currentDirectPath) return '?action=cover&path=' + encodeURIComponent(currentDirectPath);
+    return '';
+}
 function updateCover() {
     const img = document.getElementById('coverArt');
     const fb  = document.getElementById('coverFallback');
     const bg  = document.getElementById('coverBg');
-    let url = '';
-    if (currentTrackId >= 0) url = '?action=cover&id=' + currentTrackId;
-    else if (currentDirectPath) url = '?action=cover&path=' + encodeURIComponent(currentDirectPath);
+    const url = getCurrentCoverUrl();
     if (!url || url === coverLoadedFor) return;
     coverLoadedFor = url;
     img.onload = () => {
         img.style.display = 'block'; fb.style.display = 'none';
         bg.style.backgroundImage = 'url("' + url + '")';
+        setMediaSessionArtwork(url);
     };
     img.onerror = () => {
         img.style.display = 'none'; fb.style.display = '';
         bg.style.backgroundImage = '';
+        setMediaSessionArtwork('');
     };
     img.src = url;
+}
+
+function setMediaSessionArtwork(url) {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.metadata) return;
+    try {
+        const meta = navigator.mediaSession.metadata;
+        const artwork = url ? [{ src: new URL(url, window.location.href).href }] : [];
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: meta.title || '',
+            artist: meta.artist || '',
+            album: meta.album || '',
+            artwork
+        });
+    } catch (e) { /* older browsers */ }
 }
 
 /* --- Media Session (lock-screen / media keys) --- */
 function updateMediaSession(title, artist) {
     if (!('mediaSession' in navigator)) return;
     try {
+        const url = getCurrentCoverUrl();
+        const coverImg = document.getElementById('coverArt');
+        const artwork = (url && url === coverLoadedFor && coverImg && coverImg.complete && coverImg.naturalWidth > 0)
+            ? [{ src: new URL(url, window.location.href).href }]
+            : [];
         navigator.mediaSession.metadata = new MediaMetadata({
             title: title || '',
             artist: artist || '',
             album: '',
-            artwork: []
+            artwork
         });
     } catch (e) { /* older browsers */ }
     try {
@@ -1618,7 +1650,7 @@ document.getElementById('prevBtn').addEventListener('click',goBackQueue);
 /* ===================== Data functions ===================== */
 async function loadLibrary(){ const res=await fetch('?action=library'); allTracks=await res.json(); }
 async function loadLikes(){ const [a,b]=await Promise.all([fetch('?action=likes'), fetch('?action=likes_paths')]); likedIds=await a.json(); likedPaths=await b.json(); }
-async function cleanupLibrary(){ const res=await fetch('?action=cleanup'); const data=await res.json(); showToast(t('library.cleaned',{n:data.removed})); renderLibrary(); }
+async function cleanupLibrary(){ const res=await fetch('?action=cleanup',{method:'POST'}); const data=await res.json(); showToast(data.error?('⚠️ '+data.error):t('library.cleaned',{n:data.removed})); renderLibrary(); }
 async function loadPlaylists(){ const res=await fetch('?action=playlists'); return await res.json(); }
 async function createPlaylist(name){ const form=new FormData(); form.append('name',name); const r=await fetch('?action=create_playlist',{method:'POST',body:form}); return r.json(); }
 async function deletePlaylist(id){ const form=new FormData(); form.append('id',id); await fetch('?action=delete_playlist',{method:'POST',body:form}); }
@@ -1801,16 +1833,18 @@ document.getElementById('explorerPlayAll').addEventListener('click',()=>{
 });
 document.getElementById('explorerScanRecursive').addEventListener('click',async()=>{
     if(!explorerPath) return;
-    const res=await fetch('?action=scan&path='+encodeURIComponent(explorerPath));
+    const form=new FormData(); form.append('path',explorerPath);
+    const res=await fetch('?action=scan',{method:'POST',body:form});
     const data=await res.json();
-    showToast(t('library.added',{n:data.added||0}));
+    showToast(data.error?('⚠️ '+data.error):t('library.added',{n:data.added||0}));
     renderLibrary();
 });
 
 document.getElementById('scanBtn').addEventListener('click',async()=>{
     const path=document.getElementById('scanPath').value.trim();
     if(!path){ showToast(t('library.scanPath')); return; }
-    const res=await fetch('?action=scan&path='+encodeURIComponent(path));
+    const form=new FormData(); form.append('path',path);
+    const res=await fetch('?action=scan',{method:'POST',body:form});
     const data=await res.json();
     showToast(data.error?('⚠️ '+data.error):t('library.added',{n:data.added||0}));
     renderLibrary();
