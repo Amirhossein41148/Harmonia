@@ -13,7 +13,7 @@ if defined LAN_IP set "LAN_IP=!LAN_IP: =!"
 
 echo.
 echo  ==================================================
-echo   Harmonia v3.1.0 - Music Player
+echo   Harmonia v3.1.1 - Music Player
 echo   --------------------------------------------------
 
 rem --- Choose available port (try 8080, fall back to 8081) ---

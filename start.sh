@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Harmonia v3.1.0 - Linux/macOS quick start
+#  Harmonia v3.1.1 - Linux/macOS quick start
 #  Runs the player with PHP's built-in server.
 #  Requires PHP (see messages below for install commands).
 # ============================================================
@@ -43,7 +43,7 @@ get_ip() {
     ip=$(ip -4 route get 1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     # 3) ifconfig     (macOS, older systems)
-    ip=$(ifconfig 2>/dev/null | awk '/inet / && $2!="127.0.0.1" && $2!~/^127\./ {gsub("addr:","",$2); print $2; exit}')
+    ip=$(ifconfig 2>/dev/null | awk '/inet / {gsub("addr:","",$2); if($2!="127.0.0.1" && $2!~/^127\./){print $2; exit}}')
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     # 4) ipconfig getifaddr (macOS fallback)
     ip=$(ipconfig getifaddr en0 2>/dev/null)
@@ -72,7 +72,7 @@ fi
 
 echo
 echo "  ================================================"
-echo "   Harmonia v3.1.0 - Music Player"
+echo "   Harmonia v3.1.1 - Music Player"
 echo "   ------------------------------------------------"
 echo "   On this PC   :  http://127.0.0.1:${PORT}"
 if [ "$IP" != "127.0.0.1" ]; then

@@ -1,6 +1,6 @@
 # 🎧 Harmonia — Web Music Player
 
-> **v3.1.0** — Stable release (supersedes the v3.0.0-beta.1 pre-release): security hardening + launcher parity (Windows, Linux, macOS, Android).
+> **v3.1.1** — Cross-OS hardening & bug-fix release: `POST`-only `scan`/`cleanup`, `MediaSession` artwork, POSIX/Android explorer & drive fixes, `ensureTrack()` SQL fix, hardened `router.php`, shell IP-detection fix.
 > A beautiful, single-file web music player built with **PHP + SQLite + HTML5**.
 > No JavaScript frameworks. No build tools. No database setup. Just PHP.
 > Runs on **Windows, Linux, macOS, and Android** (Termux / PWA).
@@ -324,6 +324,14 @@ The project is tested with:
 ---
 
 ## 📜 Changelog
+
+### v3.1.1
+- 🔒 **API & router hardening** — `scan` and `cleanup` are now `POST`-only (`405` + `Allow: POST` on `GET`); `router.php` normalizes URL-encoding/backslashes and blocks `/.harmonia-data`, `/.git`, `/.env`, SQLite sidecars (`.db-wal`/`.db-shm`/`.db-journal`/`.sqlite`), and launcher scripts
+- 🐛 **Fixed `ensureTrack()` SQL quoting bug** — switched to a prepared statement (fixes `toggleLikePath` for brand-new tracks on all platforms)
+- 🐧🍎🤖 **Linux / macOS / Android explorer fixes** — `renderFolderTree()` now preserves the leading `/` on POSIX breadcrumbs; `listFolder()` removes double-slash `//` paths and sorts naturally; `getDrives()` surfaces readable user music folders (`$HOME/Music`, `/sdcard/Music`, `/Volumes/*`, `/mnt/*`, `/media/*`)
+- 🖼️ **MediaSession artwork** — lock-screen and media-key controls now wire embedded album art automatically
+- 🎧 **Streaming & scan resilience** — drains active output buffers before audio streaming, guards zero-byte files, suppresses disabled `set_time_limit` warnings, catches `Throwable` in `recursiveScan()`
+- 🖥️ **Shell launchers** — fixed `ifconfig` `addr:` stripping order in `start.sh` / `setup-termux.sh` and added `termux-setup-storage` hint on Android; PWA cache bumped to `harmonia-v3.1.1`
 
 ### v3.1.0
 - 🔒 **Server security warning** — `README_Server.md` now states clearly: no built-in auth, LAN/localhost only unless behind Basic Auth / an authenticated reverse proxy with `ALLOWED_ROOT` restricted

@@ -1,5 +1,5 @@
 <?php
-// ====================== Harmonia Music Player v3.1.0 ======================
+// ====================== Harmonia Music Player v3.1.1 ======================
 // New in v3.0.0:
 //  - PWA: installable on Android/iOS home screen (manifest.json + sw.js)
 //  - Android/Termux support (setup-termux.sh), one-command setup, no root
@@ -293,9 +293,11 @@ function extractAlbumArt($filePath) {
 
 /** Stream a file with HTTP Range support (206 Partial Content). */
 function streamFile($file, $mime) {
-    $size = filesize($file);
+    $size = @filesize($file);
+    if ($size === false || $size <= 0) { http_response_code(404); exit; }
     $fp = @fopen($file, 'rb');
     if (!$fp) { http_response_code(500); exit; }
+    while (ob_get_level() > 0) { @ob_end_clean(); }
     header('Accept-Ranges: bytes');
     header('Content-Type: ' . $mime);
     header('Cache-Control: public, max-age=3600');
@@ -336,11 +338,40 @@ function streamFile($file, $mime) {
 
 function getDrives() {
     $drives = [];
-    for ($d = 'C'; $d <= 'Z'; $d++) {
-        $path = $d . ':/';
-        if (is_dir($path)) $drives[] = $path;
+    if (PHP_OS_FAMILY === 'Windows') {
+        for ($d = 'C'; $d <= 'Z'; $d++) {
+            $path = $d . ':/';
+            if (is_dir($path)) $drives[] = $path;
+        }
+    } else {
+        $candidates = [];
+        $home = getenv('HOME') ?: '';
+        if ($home !== '') {
+            $candidates[] = $home . '/Music';
+            $candidates[] = $home;
+        }
+        // Android / Termux shared storage
+        $candidates[] = '/sdcard/Music';
+        $candidates[] = '/sdcard';
+        $candidates[] = '/storage/emulated/0/Music';
+        $candidates[] = '/storage/emulated/0';
+        // macOS & Linux removable / mounted volumes
+        foreach (['/Volumes/*', '/mnt/*', '/media/*/*'] as $pattern) {
+            $found = @glob($pattern, GLOB_ONLYDIR);
+            if (is_array($found)) foreach ($found as $dir) $candidates[] = $dir;
+        }
+        $candidates[] = '/';
+        $seen = [];
+        foreach ($candidates as $cand) {
+            $norm = ($cand === '/') ? '/' : rtrim($cand, '/');
+            if ($norm === '' || isset($seen[$norm])) continue;
+            if (@is_dir($norm) && @is_readable($norm)) {
+                $seen[$norm] = true;
+                $drives[] = $norm;
+            }
+        }
     }
-    if (empty($drives) && is_dir('/')) $drives[] = '/';
+    if (empty($drives) && @is_dir('/')) $drives[] = '/';
     return $drives;
 }
 
@@ -348,21 +379,25 @@ function listFolder($dir) {
     $res = ['folders' => [], 'files' => []];
     if (!is_dir($dir)) return $res;
     $dir = str_replace('\\', '/', $dir);
+    $dir = ($dir === '/') ? '/' : rtrim($dir, '/');
     $items = @scandir($dir);
     if (!$items) return $res;
     foreach ($items as $item) {
         if ($item === '.' || $item === '..') continue;
         if ($item === '' || $item[0] === '.') continue;
-        $full = $dir . '/' . $item;
+        $full = ($dir === '/' ? '' : $dir) . '/' . $item;
         if (is_dir($full)) {
             $res['folders'][] = $item;
         } else {
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
-            if (in_array($ext, ['mp3','wav','ogg','flac','m4a','aac','opus'])) {
+            if (in_array($ext, ['mp3','wav','ogg','flac','m4a','aac','opus'], true)) {
                 $res['files'][] = ['name' => $item, 'path' => $full];
             }
         }
     }
+    natcasesort($res['folders']);
+    $res['folders'] = array_values($res['folders']);
+    usort($res['files'], fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
     return $res;
 }
 
@@ -370,13 +405,14 @@ function recursiveScan($dir) {
     $files = [];
     if (!is_dir($dir)) return $files;
     $dir = str_replace('\\', '/', $dir);
+    $dir = ($dir === '/') ? '/' : rtrim($dir, '/');
     try {
         $it = new RecursiveCallbackFilterIterator(
             new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
             function ($current) {
                 $name = $current->getFilename();
                 if ($name === '' || $name[0] === '.') return false;
-                return $current->isDir() || in_array(strtolower($current->getExtension()), ['mp3','wav','ogg','flac','m4a','aac','opus']);
+                return $current->isDir() || in_array(strtolower($current->getExtension()), ['mp3','wav','ogg','flac','m4a','aac','opus'], true);
             }
         );
         $rit = new RecursiveIteratorIterator($it);
@@ -386,7 +422,7 @@ function recursiveScan($dir) {
             if ($file->isFile()) $files[] = str_replace('\\', '/', $file->getPathname());
             if (count($files) >= $max) break;
         }
-    } catch (Exception $e) {}
+    } catch (Throwable $e) {}
     return $files;
 }
 
@@ -404,8 +440,10 @@ function ensureTrack($db, $file) {
     $st->bindValue(':a', $tags['artist'], SQLITE3_TEXT);
     $st->bindValue(':al', $tags['album'], SQLITE3_TEXT);
     $st->execute();
-    $row = $db->querySingle('SELECT id FROM tracks WHERE path = ' . $db->escapeString($file));
-    return $row ? (int)$row : 0;
+    $chk2 = $db->prepare('SELECT id FROM tracks WHERE path = :p');
+    $chk2->bindValue(':p', $file, SQLITE3_TEXT);
+    $row2 = $chk2->execute()->fetchArray(SQLITE3_ASSOC);
+    return $row2 ? (int)$row2['id'] : 0;
 }
 
 $action = $_GET['action'] ?? '';
@@ -426,7 +464,7 @@ if ($action === 'scan') {
     }
     $folder = $_POST['path'] ?? '';
     if (!is_dir($folder)) jsonOut(['error' => 'Invalid folder'], 400);
-    set_time_limit(300);
+    @set_time_limit(300);
     $newFiles = recursiveScan($folder);
 
     $res = $db->query("SELECT id, path FROM tracks");
@@ -663,7 +701,7 @@ if ($action === 'toggle_like_path') {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>🎧 Harmonia v3.1.0</title>
+    <title>🎧 Harmonia v3.1.1</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -1761,16 +1799,22 @@ function renderExplorerHead(){
 function renderFolderTree(currentPath,folders){
     const tree=document.getElementById('folderTree');
     tree.innerHTML='<div class="folder-item" data-path=""><i>🖥️</i> ' + t('explorer.myComputer') + '</div>';
-    const parts=currentPath.replace(/\\/g,'/').split('/').filter(Boolean);
-    let cum='';
+    const normPath=currentPath.replace(/\\/g,'/');
+    const isAbsPosix=normPath.startsWith('/');
+    const parts=normPath.split('/').filter(Boolean);
+    let cum=isAbsPosix?'/':'';
     const crumbs=[];
-    parts.forEach((p,i)=>{ cum+=(i===0?p:'/'+p); crumbs.push({path:cum,name:p}); });
+    parts.forEach((p,i)=>{
+        if(isAbsPosix) cum=(cum==='/'?'/'+p:cum+'/'+p);
+        else cum+=(i===0?p:'/'+p);
+        crumbs.push({path:cum,name:p});
+    });
     crumbs.forEach((c,i)=>{
         const isCurrent=(i===crumbs.length-1);
         tree.innerHTML+=`<div class="folder-item ${isCurrent?'current':'ancestor'}" data-path="${esc(c.path)}"><i>📁</i> ${esc(c.name)}</div>`;
     });
     folders.forEach(f=>{
-        const full=currentPath ? currentPath.replace(/\/$/,'')+'/'+f : f;
+        const full=normPath ? (normPath==='/'?'/'+f:normPath.replace(/\/$/,'')+'/'+f) : f;
         tree.innerHTML+=`<div class="folder-item" data-path="${esc(full)}"><i>📁</i> ${esc(f)}</div>`;
     });
     document.querySelectorAll('#folderTree .folder-item').forEach(item=>{

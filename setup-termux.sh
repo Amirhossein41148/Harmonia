@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # ============================================================
-#  Harmonia v3.1.0 - Android (Termux) setup & start
+#  Harmonia v3.1.1 - Android (Termux) setup & start
 #  Installs PHP (if needed) and runs the player.
 #  No root required. Run with:  bash setup-termux.sh
 # ============================================================
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 echo
 echo "  ================================================"
-echo "   Harmonia v3.1.0 - Android (Termux)"
+echo "   Harmonia v3.1.1 - Android (Termux)"
 echo "  ================================================"
 echo
 
@@ -54,7 +54,7 @@ get_ip() {
     ip=$(ip -4 route get 1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     # 3) ifconfig (Termux net-tools)
-    ip=$(ifconfig 2>/dev/null | awk '/inet / && $2!="127.0.0.1"{print $2; exit}')
+    ip=$(ifconfig 2>/dev/null | awk '/inet / {gsub("addr:","",$2); if($2!="127.0.0.1" && $2!~/^127\./){print $2; exit}}')
     [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && { echo "$ip"; return; }
     echo "127.0.0.1"
 }
@@ -87,6 +87,9 @@ if [ "$IP" != "127.0.0.1" ]; then
 fi
 echo "   ------------------------------------------------"
 echo "   Add to Home Screen to install as an app (PWA)."
+if [ ! -r /sdcard ] && [ ! -r /storage/emulated/0 ]; then
+    echo "   Tip: Run 'termux-setup-storage' once to access phone Music."
+fi
 echo "   Press Ctrl+C to stop."
 echo "  ================================================"
 echo
