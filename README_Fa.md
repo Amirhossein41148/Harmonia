@@ -234,8 +234,8 @@ bash setup-termux.sh
 | اکشن | متد | پارامترها | خروجی |
 |---|---|---|---|
 | `library` | GET | — | همهٔ آهنگ‌ها `[{id,path,title,artist}]` |
-| `scan` | GET | `path` | `{success, added, total}` |
-| `cleanup` | GET | — | `{removed}` (حذف فایل‌های گم‌شده) |
+| `scan` | POST | `path` | `{success, added, total}` |
+| `cleanup` | POST | — | `{removed}` (حذف فایل‌های گم‌شده) |
 | `stream` | GET | `id` | بایت‌های صوتی (**پشتیبانی Range**) |
 | `stream_file` | GET | `path` | بایت‌های صوتی با مسیر (فهرست سفید) |
 | `cover` | GET | `id` یا `path` | تصویر کاور جاسازی‌شده (jpeg/png) |

@@ -238,8 +238,8 @@ All endpoints return JSON unless noted. Base: `index.php?action=...`
 | Action | Method | Params | Returns |
 |---|---|---|---|
 | `library` | GET | — | All tracks `[{id,path,title,artist}]` |
-| `scan` | GET | `path` | `{success, added, total}` |
-| `cleanup` | GET | — | `{removed}` (drops missing files) |
+| `scan` | POST | `path` | `{success, added, total}` |
+| `cleanup` | POST | — | `{removed}` (drops missing files) |
 | `stream` | GET | `id` | Audio bytes (**Range supported**) |
 | `stream_file` | GET | `path` | Audio bytes by path (whitelisted) |
 | `cover` | GET | `id` *or* `path` | Embedded album art image (jpeg/png) |
