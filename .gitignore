@@ -9,3 +9,17 @@ data/
 # OS junk
 Thumbs.db
 .DS_Store
+
+# Secrets & environment
+.env
+.env.*
+
+# Logs & temp files
+*.log
+*.bak
+*.tmp
+
+# Editor / tooling
+.vscode/
+.idea/
+graphify-out/
